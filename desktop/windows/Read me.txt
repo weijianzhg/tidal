@@ -1,0 +1,57 @@
+TIDAL - THE FIVE ISLES
+
+Play offline on Windows
+
+1. Right-click the ZIP and choose Extract All.
+2. Open the extracted folder. Double-click Tidal.html to play immediately.
+   A recent Microsoft Edge or Google Chrome with graphics acceleration
+   enabled is recommended. Press P in the game to see whether your
+   browser is using WebGPU or WebGL2. Either works. If the water looks
+   choppy, try a smaller window (about 1280 x 720).
+
+Keep about 20 MB free while extracting and installing. Only Tidal.html
+is needed to play offline. The ZIP includes the MIT license.
+
+Optional desktop icon
+
+Double-click Install Tidal.cmd in the extracted folder. Then double-click
+Tidal on your desktop. The shortcut opens a game window using Edge or
+Chrome where available. Otherwise it uses your default HTML app.
+
+The installer uses built-in Windows PowerShell to copy Tidal.html and
+Tidal.ico into your account's local app folder and create one desktop
+shortcut. It needs no administrator privileges, internet or sign-in.
+If your computer blocks the installer, open Tidal.html directly.
+The shortcut is optional. Leave your Windows security settings on.
+
+Controls
+
+W / S       Increase throttle or slow down and reverse
+A / D       Steer left or right
+Space       Stop
+M           Chart and destinations
+C           Switch cameras
+Drag        Look around
+R           Recenter camera
+V           Weather
+B           Sound on or off
+F           Fullscreen
+Esc or P    Pause and settings
+
+The boat keeps its throttle after you release the key. Steer close to
+each of the five islands to discover it. Refreshing starts a new voyage.
+
+Updates and removal
+
+Close Tidal. Press Windows + R, paste the following line and press Enter.
+
+%LOCALAPPDATA%\Tidal - The Five Isles
+
+To update, replace the installed Tidal.html with the newer version.
+The shortcut will still work. The installer leaves existing files alone.
+If setup stopped after copying files, you can use Tidal.html there.
+To retry, follow the removal steps below and run setup again.
+
+To remove the installed game, delete Tidal.html and Tidal.ico from this
+folder, then delete the Tidal desktop shortcut. You can remove the empty
+folder as well. Downloaded and extracted copies are separate.

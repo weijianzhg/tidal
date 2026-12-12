@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#091e29">
+<link rel="icon" href="data:,">
+<title>Tidal · The Five Isles</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{color-scheme:dark;--pad:clamp(18px,2.6vw,42px);--gold:#ffd583;--white:#fffdf4;--aqua:#90efdf;--edge:1px solid #edf9f533;--chart:clamp(156px,15vw,204px)}
+body{margin:0;overflow:hidden;color:var(--white);background:#0a2431;font:14px system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;font-variant-numeric:tabular-nums}
+button{cursor:pointer;color:inherit;font:inherit;display:flex;justify-content:center;align-items:center;gap:9px;border:0;background:none;padding:0;touch-action:manipulation;text-shadow:inherit;-webkit-tap-highlight-color:transparent}
+button:focus-visible,canvas:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;flex:none}
+#ocean,#rain,#status,#hud,#shade,#modal{position:fixed;inset:0;width:100%;height:100%}
+#ocean{cursor:grab;touch-action:none}#ocean:active{cursor:grabbing}
+#rain,#hud,#shade{pointer-events:none}
+#hud{text-shadow:0 1px 5px #04131b99;--top:max(22px,env(safe-area-inset-top));--bottom:max(23px,env(safe-area-inset-bottom))}
+#hud button,#hud [role=menu]{pointer-events:auto}
+#shade{background:linear-gradient(#05162980,transparent 16%,transparent 75%,#03131f87)}
+#course{position:absolute;left:var(--pad);top:var(--top);text-align:left;gap:14px}
+#course>.target{width:33px;height:39px;color:var(--gold);filter:drop-shadow(0 1px 4px #0006)}
+#course b{display:flex;align-items:center;gap:6px;font-size:clamp(18px,1.65vw,24px);font-weight:590;letter-spacing:-.035em}
+#course b svg{width:15px;height:15px;opacity:.75}
+#course small{display:block;margin-top:3px;color:#fffcf0;font-size:13px;letter-spacing:.01em}
+#course:hover b,#weather:hover{color:var(--gold)}
+#compass{position:absolute;top:var(--top);left:50%;transform:translateX(-50%);width:min(33vw,360px)}
+#topright{position:absolute;top:var(--top);right:var(--pad);display:flex;align-items:center;gap:clamp(12px,1.7vw,25px);filter:drop-shadow(0 1px 4px #0025)}
+#weather{gap:10px;text-align:left}
+#weather>svg:first-child{width:27px;height:27px}
+#weather b{font-weight:570;display:block;font-size:15px}
+#weather small{font-size:12px;opacity:.9}
+#weather .down{width:14px}
+.round{border:var(--edge);width:42px;height:42px;border-radius:50%;background:#0b202b72;backdrop-filter:blur(10px)}
+.round:hover,.item:hover,.row:hover,.key:hover{background:#ffffff24}
+.surf{background:linear-gradient(130deg,#0e2b39f7,#081d29f9);border:var(--edge);border-radius:18px;box-shadow:0 14px 64px #00121f59;backdrop-filter:blur(20px)}
+#forecast{position:absolute;right:var(--pad);top:calc(var(--top) + 57px);padding:9px;width:210px}
+#forecast .item{padding:10px 11px;justify-content:flex-start}
+#forecast .item svg{width:18px}
+.item{width:100%;border-radius:11px;padding:13px;gap:13px;font-size:14px}
+.item[aria-pressed=true]{color:var(--gold);background:#ffd5831c}
+.item[aria-pressed=true]:after{content:'✓';margin-left:auto}
+#mini{position:absolute;right:var(--pad);bottom:var(--bottom);width:var(--chart);border-radius:50%;filter:drop-shadow(0 4px 11px #02162177);transition:transform .18s}
+#mini:hover{transform:scale(1.035)}
+#mini canvas{width:100%;display:block;opacity:.94;border-radius:50%}
+#expand{position:absolute;bottom:0;right:1%;width:29px;height:29px;background:#102e3c;border:1px solid #a3b9b6;border-radius:50%;display:grid;place-items:center}
+#expand svg{width:16px}
+#instruments{position:absolute;bottom:calc(var(--bottom) + 7px);left:var(--pad);width:161px}
+#speed{font-size:clamp(43px,4.1vw,66px);font-weight:360;letter-spacing:-.065em;line-height:1.08}
+#unit{font-size:15px;opacity:.9;margin-left:8px}
+#power{display:flex;justify-content:space-between;margin-top:13px;font-size:10.5px;letter-spacing:.13em;font-weight:620;text-transform:uppercase}
+#power span:last-child{color:var(--aqua);letter-spacing:.05em}
+#track{height:6px;margin-top:7px;background:#ffffff40;mask:repeating-linear-gradient(to right,black 0 6px,transparent 6px 8px)}
+#bar{display:block;height:100%;background:var(--aqua);width:0}
+#guide{position:absolute;bottom:calc(var(--bottom) + 3px);left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:20px;white-space:nowrap}
+.key{gap:5px;display:flex;align-items:center;font-size:12px;font-weight:510;border-radius:7px}
+kbd{display:inline-flex;font:500 12px system-ui,sans-serif;align-items:center;justify-content:center;height:25px;min-width:25px;padding:0 6px;border:1px solid #f1ffff60;border-radius:6px;background:#0a1c2870;margin-right:1px}
+.key kbd:last-of-type{margin-right:3px}
+#message{position:absolute;left:50%;top:18%;transform:translate(-50%,-8px);max-width:85vw;width:max-content;text-align:center;background:#071d2bd9;border:var(--edge);padding:13px 26px;border-radius:14px;opacity:0;transition:opacity .35s,transform .35s}
+#message.on{opacity:1;transform:translate(-50%,0)}
+#message b{color:var(--gold);font-size:18px;font-weight:550}
+#message small{display:block;margin-top:4px;font-size:13px}
+#modal{display:grid;place-items:center;background:#020e1982;backdrop-filter:blur(9px);padding:15px;overflow:auto;touch-action:pan-y}
+#modal section{width:min(785px,100%);padding:clamp(18px,3vw,34px);max-height:calc(100dvh - 30px);overflow:auto}
+#modal header{display:flex;justify-content:space-between;align-items:center}
+h1,h2,p{margin:0}
+h2{font-size:26px;font-weight:540;letter-spacing:-.04em}
+.kicker{text-transform:uppercase;font-size:10.5px;letter-spacing:.18em;color:var(--gold);font-weight:660;margin-bottom:6px}
+#plot{margin-top:20px;display:grid;align-items:center;grid-template-columns:1.32fr 1fr;gap:5%}
+#large{width:100%;cursor:crosshair}
+.row{padding:11px 13px;border-radius:12px;justify-content:flex-start;width:100%;text-align:left;gap:12px;border:1px solid transparent}
+.row[aria-pressed=true]{background:#ffd48a15;border-color:#ffd58350}
+.row em{display:grid;place-items:center;color:#c0d3d8;font:500 12px system-ui;min-width:24px}
+.row[aria-pressed=true] em,.row[aria-pressed=true] strong{color:var(--gold)}
+.row.visited em{color:var(--aqua)}
+.row strong{font-weight:550;font-size:15px}
+.row small{display:block;font-size:12px;color:#b0c6cd;margin-top:2px}
+.row>svg{margin-left:auto;width:15px;color:#b0c6cd}
+.bodycopy{font-size:13px;line-height:1.5;color:#c0d2d6}
+#routes{margin-top:10px}
+#modal #pausePanel{width:min(402px,100%)}
+#pausePanel .bodycopy{margin:20px 0}
+#actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#actions .item{background:#fff1;padding:12px 5px;gap:8px;font-size:13px}
+#actions .item:hover{background:#fff2}
+#actions svg{width:18px}
+#resume{margin:18px 0 0;width:100%;padding:12px 0;border-radius:11px;background:var(--gold);color:#10232a;font-weight:610}
+#restart{margin:16px auto 0;color:#d3e2e2;font-size:13px}
+#graphics{margin-top:17px;text-align:center;color:#a6c4cc;font-size:12px;font-variant-numeric:tabular-nums}
+#touch{display:none}
+#status{display:grid;align-content:center;justify-items:center;gap:12px;text-align:center;background:radial-gradient(ellipse at 50% 155%,#305263,#081c29 76%);padding:8vw}
+#status svg{color:var(--gold);width:46px;height:46px;stroke-width:1}
+#status h1{font-size:25px;letter-spacing:.17em;font-weight:510}
+#status span{opacity:.8;font-size:14px;max-width:32em;line-height:1.5}
+@media(max-width:1090px){#guide{gap:12px}.extra{display:none}#instruments{width:136px}}
+@media(max-width:800px),(pointer:coarse){
+  #guide{display:none}
+  #touch{display:flex;position:absolute;bottom:var(--bottom);left:var(--pad);right:var(--pad);justify-content:space-between}
+  #touch>div{display:flex;gap:7px}
+  #touch button{touch-action:none;width:clamp(43px,11vw,58px);height:clamp(46px,11vw,58px);border-radius:16px;background:#071e2b96;backdrop-filter:blur(9px);border:var(--edge)}
+  #touch button.pressed{background:#fff4;color:var(--gold)}
+  #mini{bottom:calc(var(--bottom) + 69px);width:clamp(124px,19vw,170px)}
+  #instruments{bottom:calc(var(--bottom) + 82px);width:116px}
+  #topright{gap:14px}
+  #course{gap:7px}
+  #course small{font-size:11.5px}
+  #course>.target{width:26px}
+  #compass{width:26vw}
+}
+@media(max-width:660px){
+  #compass{top:calc(var(--top) + 61px);width:260px}
+  #shade{background:linear-gradient(#05162991,transparent 24%,transparent 68%,#03131f87)}
+  #weather>svg:first-child{width:23px}#weather span,#weather .down{display:none}
+  #plot{grid-template-columns:1fr;gap:8px;margin-top:7px}
+  #large{max-width:min(260px,35vh);justify-self:center}
+  .row{padding:6px 10px}.row small{display:inline;margin:0 0 0 10px;font-size:11px}
+  .row strong{font-size:13px}.row>svg{display:none}.row em{min-width:15px}
+  #message{top:21%}
+  #message small{font-size:12px}
+  h2{font-size:22px}
+  #instruments{width:104px}#speed{font-size:35px}#unit{font-size:12px}#power{font-size:9px}
+}
+@media(max-height:520px){
+  #hud{--top:13px;--bottom:12px}
+  #compass{top:12px;width:26vw}
+  #message{top:25%}
+  #mini{width:105px}
+  #speed{font-size:33px}
+  #power{margin-top:3px}
+  #forecast{max-height:calc(100dvh - 82px);overflow-y:auto;touch-action:pan-y}
+  #modal section{padding:16px}#plot{margin-top:5px}#large{max-width:270px;justify-self:center}.row{padding:4px 9px}
+}
+</style>
+</head>
+<body>
+<canvas id="ocean" aria-label="Drive the launch using W and S for throttle, A and D to steer, Space to stop, M for the chart."></canvas>
+<canvas id="rain" aria-hidden="true"></canvas>
+<div id="hud" hidden>
+  <div id="shade"></div>
+  <button id="course" title="Select a destination (M)"><svg class="target" viewBox="0 0 32 38"><path d="M16 2 30 18 16 34 2 18Z"/><path d="m16 12 5 6-5 6-5-6Z" fill="currentColor" stroke="none"/></svg>
+    <span><b><span id="place">Beacon Isle</span><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></b><small id="distance"></small></span>
+  </button>
+  <canvas id="compass" width="900" height="130" aria-label="Heading and direction to destination"></canvas>
+  <div id="topright">
+    <button id="weather" aria-label="Change weather" title="Change weather (V)" aria-expanded="false"></button>
+    <button class="round" id="pause" title="Pause and settings (Esc)" aria-label="Pause"></button>
+  </div>
+  <div id="message" role="status"><b></b><small></small></div>
+  <div id="instruments">
+    <div><span id="speed">0.0</span><span id="unit">kn</span></div>
+    <div id="power"><span id="gear">Throttle</span><span id="throttle">0%</span></div>
+    <div id="track"><span id="bar"></span></div>
+  </div>
+  <button id="mini" title="Open nautical chart (M)" aria-label="Open nautical chart"><canvas id="map"></canvas><span id="expand"></span></button>
+  <div id="guide">
+    <span class="key"><kbd>W</kbd><kbd>S</kbd>Throttle</span>
+    <span class="key"><kbd>A</kbd><kbd>D</kbd>Steer</span>
+    <button class="key" id="stop"><kbd>Space</kbd>Stop</button>
+    <button class="key" id="look"><kbd>C</kbd>View</button>
+    <button class="key extra" id="showChart"><kbd>M</kbd>Chart</button>
+  </div>
+  <div id="touch">
+    <div><button data-drive="left" aria-label="Turn left"></button><button data-drive="right" aria-label="Turn right"></button></div>
+    <div><button data-drive="stop" aria-label="Stop"></button><button data-drive="down" aria-label="Decrease throttle and reverse"></button><button data-drive="up" aria-label="Increase throttle"></button></div>
+  </div>
+  <div class="surf" id="forecast" role="menu" hidden></div>
+</div>
+<div id="modal" hidden>
+  <section id="chartPanel" class="surf" role="dialog" aria-modal="true" aria-label="Nautical chart" hidden>
+    <header><div><p class="kicker" id="progress"></p><h2>The Five Isles</h2></div><button class="round close" aria-label="Close chart"></button></header>
+    <div id="plot">
+      <canvas id="large" aria-label="Select an island on the chart or use the list"></canvas>
+      <div><p class="bodycopy">Choose a destination. Sail within 38 m of its shore to log a visit.</p><div id="routes"></div></div>
+    </div>
+  </section>
+  <section id="pausePanel" class="surf" role="dialog" aria-modal="true" aria-label="Pause menu" hidden>
+    <header><div><p class="kicker">Tidal · The Five Isles</p><h2>Voyage paused</h2></div><button class="round close" aria-label="Close menu"></button></header>
+    <p class="bodycopy" id="instructions"></p>
+    <div id="actions">
+      <button class="item" id="audio"></button><button class="item" id="switch"></button>
+      <button class="item" id="full"></button><button class="item" id="toggleChart"></button>
+    </div>
+    <button id="resume">Resume voyage</button>
+    <button id="restart">Start over</button>
+    <p id="graphics"></p>
+  </section>
+</div>
+<div id="status" role="status">
+  <svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="20"/><path d="M29 9 18 19l-3 16 11-10Z"/><path d="m29 9-3 16-8-6Z" fill="currentColor"/></svg>
+  <h1>TIDAL</h1><span>Charting the Five Isles…</span>
+</div>
+<!-- bundle -->
+</body></html>

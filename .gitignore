@@ -1,0 +1,15 @@
+# Generated game and release files
+/index.html
+/Tidal.html
+/Tidal-Windows.zip
+/SHA256SUMS.txt
+/*.mp4
+
+# Local launchers and desktop metadata
+/desktop/*.desktop
+.DS_Store
+Thumbs.db
+desktop.ini
+*.lnk
+node_modules/
+.env*
