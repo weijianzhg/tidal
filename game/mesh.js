@@ -1,4 +1,4 @@
-const animalCapacity=4096*33, sprayCapacity=3072*6, frameSize=112;
+const animalCapacity=4480*33, sprayCapacity=3072*6, frameSize=152;
 
 // Interleaved triangle list. Flat faces preserve hard chines and rocky outcrops.
 export function geometry(data,moving=0) {
@@ -44,11 +44,54 @@ export function geometry(data,moving=0) {
   return {tri,quad,box,tube,ball};
 }
 function createWorld(islands) {
-  const data = [];
+  const data=[], lights=[], sectors=new Map();
   buildShip(geometry(data,1));
-  buildIslands(geometry(data),islands);
-  const world=new Float32Array(data);
+  const shipCount=data.length/11;
+  const land=geometry(data);
+  let beacon;
+  land.beacon=p=>{beacon=p};
+  land.light=([x,y,z],strength)=>lights.push([x,y,z,strength]);
+  buildIslands(land,[...islands,mainland]);
+  // Group static triangles into tiles so the detailed town costs no draws
+  // when sailing away. Include the real bounds of long walls and ridges.
+  for(let i=shipCount*11;i<data.length;i+=33){
+    const key=Math.floor(data[i]/64)+','+Math.floor(data[i+2]/64);
+    if(!sectors.has(key))sectors.set(key,{indices:[],x0:Infinity,x1:-Infinity,z0:Infinity,z1:-Infinity});
+    const b=sectors.get(key);
+    b.indices.push(i);
+    for(let j=i;j<i+33;j+=11){
+      b.x0=Math.min(b.x0,data[j]);b.x1=Math.max(b.x1,data[j]);
+      b.z0=Math.min(b.z0,data[j+2]);b.z1=Math.max(b.z1,data[j+2]);
+    }
+  }
+  const world=new Float32Array(data.length);
+  let p=shipCount*11;
+  world.set(data.slice(0,p));
+  const bounds=[];
+  for(const b of sectors.values()){
+    bounds.push({x:(b.x0+b.x1)/2,z:(b.z0+b.z1)/2,r:.5*Math.hypot(b.x1-b.x0,b.z1-b.z0),start:p/11,count:b.indices.length*3});
+    for(const i of b.indices)for(let j=i;j<i+33;j++)world[p++]=data[j];
+  }
   if(world.length%33!==0 || !world.every(Number.isFinite)) throw Error('Invalid world geometry');
+  world.shipCount=shipCount;
+  world.visible=u=>{
+    const ranges=[];
+    for(const b of bounds){
+      const x=b.x-u[0],z=b.z-u[2],along=x*u[4]+z*u[6],across=Math.abs(x*u[8]+z*u[10]);
+      if(along+b.r+12<0 || across>b.r+12+u[11]*(along+b.r+Math.abs(u[5])*145+6)) continue;
+      const last=ranges.at(-1);
+      if(last && last.start+last.count===b.start)last.count+=b.count;
+      else ranges.push({start:b.start,count:b.count});
+    }
+    return ranges;
+  };
+  world.lamps=u=>{
+    const score=p=>(p[0]-u[24])**2+(p[2]-u[26])**2;
+    lights.sort((a,b)=>score(a)-score(b));
+    for(let i=0;i<8;i++)u.set(lights[i],112+4*i);
+    u.set([mainland.x,mainland.z,pier.half,pier.length],144);
+    u.set(beacon,148);
+  };
   return world;
 }
 function foamMips(send) {

@@ -34,15 +34,15 @@ async function makeWebGPU(device, canvas, images, spectrum, grid, scene, renderC
     vertex:{module:sceneShader,entryPoint:'fullScreen'},
     fragment:{module:sceneShader,entryPoint,targets:[{format:target}]}
   });
-  const solids = device.createRenderPipelineAsync({
-    label:'Ship & islands',layout:'auto',
-    vertex:{module:sceneShader,entryPoint:'solidVert',buffers:[{
+  const scenery = (name,format) => device.createRenderPipelineAsync({
+    label:name,layout:'auto',
+    vertex:{module:sceneShader,entryPoint:name+'Vert',buffers:[{
       arrayStride:44,attributes:[0,1,2,3].map(i=>({
         shaderLocation:i,offset:i*12,format:i===3?'float32x2':'float32x3'
       }))
     }]},
     depthStencil:{format:'depth24plus',depthWriteEnabled:true,depthCompare:'less-equal'},
-    fragment:{module:sceneShader,entryPoint:'solidFrag',targets:[{format:'rgba16float'}]}
+    fragment:format?{module:sceneShader,entryPoint:name+'Frag',targets:[{format}]}:undefined
   });
   const droplets=device.createRenderPipelineAsync({
     label:'Spray & mist',layout:'auto',
@@ -58,10 +58,11 @@ async function makeWebGPU(device, canvas, images, spectrum, grid, scene, renderC
       alpha:{srcFactor:'zero',dstFactor:'one'}
     }}]}
   });
-  const [rows,columns,derivatives,downsample,sky,sea,reduce,resolve,whitecaps,solid,spray] = await Promise.all([
+  const [rows,columns,derivatives,downsample,sky,sea,reduce,resolve,whitecaps,solid,spray,shadow,mirror] = await Promise.all([
     ...['rows','columns','derivatives','downsample'].map(compute),
     drawPipeline('sky',false), drawPipeline('sea',true),
-    post('reduce','rgba16float'),post('resolve',format), compute('whitecaps'), solids, droplets
+    post('reduce','rgba16float'),post('resolve',format), compute('whitecaps'), scenery('solid','rgba16float'), droplets,
+    scenery('shadow'),scenery('mirror','rgba8unorm')
   ]);
 
   const N = 256, mipLevelCount = 6;
@@ -133,11 +134,26 @@ async function makeWebGPU(device, canvas, images, spectrum, grid, scene, renderC
   }));
   let x0=0, z0=0, active=0, lastAmp=0;
   const shared = {0:{buffer:camera},1:panorama(images[0]),2:panorama(images[1]),3:clamp,6:wrap,8:cells.createView()};
-  const objectGroup = makeGroup(solid,{...shared,4:height.createView()});
+  // The sun and land are stationary. Only the reflected view moves.
+  const depthView=(size,usage=0)=>device.createTexture({
+    size,format:'depth24plus',usage:T.RENDER_ATTACHMENT|usage
+  }).createView();
+  const shadowView=depthView([3072,3072],T.TEXTURE_BINDING);
+  const sunEncoder=device.createCommandEncoder();
+  const sunPass=sunEncoder.beginRenderPass({colorAttachments:[],depthStencilAttachment:{
+    view:shadowView,depthLoadOp:'clear',depthStoreOp:'store',depthClearValue:1}});
+  sunPass.setPipeline(shadow);sunPass.setVertexBuffer(0,terrain);
+  sunPass.draw(world.length/11-world.shipCount,1,world.shipCount);
+  sunPass.end();queue.submit([sunEncoder.finish()]);
+  const shadowGroup={10:shadowView,11:device.createSampler({compare:'less-equal',magFilter:'linear',minFilter:'linear'})};
+  const reflection=device.createTexture({size:[640,384],format:'rgba8unorm',usage:T.RENDER_ATTACHMENT|T.TEXTURE_BINDING}).createView();
+  const mirrorDepth=depthView([640,384]);
+  const mirrorGroup=makeGroup(mirror,{0:{buffer:camera}});
+  const objectGroup = makeGroup(solid,{...shared,...shadowGroup,4:height.createView()});
   const sprayGroup = makeGroup(spray,{0:{buffer:camera}});
   const airGroup = makeGroup(sky,shared);
   const waterGroup = foam.map(view=>makeGroup(sea,{
-    ...shared,4:height.createView(),5:gradient.createView(),6:wrap,8:cells.createView(),9:view
+    ...shared,...shadowGroup,4:height.createView(),5:gradient.createView(),6:wrap,8:cells.createView(),9:view,12:reflection
   }));
   let depth, film, views, filters, finish, simulatedTime = NaN;
   return function draw(uniforms, fauna, sprayData) {
@@ -176,6 +192,15 @@ async function makeWebGPU(device, canvas, images, spectrum, grid, scene, renderC
       pass.dispatchWorkgroups(64,64);
       pass.end();
     }
+    const ranges=world.visible(uniforms);
+    const reflected=encoder.beginRenderPass({
+      colorAttachments:[{view:reflection,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]}],
+      depthStencilAttachment:{view:mirrorDepth,depthLoadOp:'clear',depthStoreOp:'discard',depthClearValue:1}
+    });
+    reflected.setPipeline(mirror);reflected.setBindGroup(0,mirrorGroup);
+    reflected.setVertexBuffer(0,terrain);
+    for(const b of ranges)reflected.draw(b.count,1,b.start);
+    reflected.end();
     const pass = encoder.beginRenderPass({
       colorAttachments:[{view:views[0],loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}],
       depthStencilAttachment:{view:depth.createView(),depthLoadOp:'clear',depthStoreOp:'discard',depthClearValue:1}
@@ -183,7 +208,8 @@ async function makeWebGPU(device, canvas, images, spectrum, grid, scene, renderC
     pass.setPipeline(solid);
     pass.setBindGroup(0,objectGroup);
     pass.setVertexBuffer(0,terrain);
-    pass.draw(world.length/11);
+    pass.draw(world.shipCount);
+    for(const b of ranges)pass.draw(b.count,1,b.start);
     if(fauna.length){
       queue.writeBuffer(animals,0,fauna);
       pass.setVertexBuffer(0,animals);

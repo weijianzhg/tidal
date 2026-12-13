@@ -46,6 +46,15 @@ function makeChart(canvas,large=false){
       g.lineWidth=large?1:0.7;g.strokeStyle=stroke;g.stroke();
     }
   }
+  for(const [offset,fill] of [[23,'#276772'],[10,'#58a7a3'],[0,'#99b294'],[-16,'#54766b'],[-47,'#38594f']]){
+    g.beginPath();
+    g.moveTo(0,side);
+    for(let x=-570;x<=570;x+=3) g.lineTo(xOf(x),zOf(coastZ(x)-offset));
+    g.lineTo(side,side);g.closePath();
+    g.fillStyle=fill;g.fill();
+    g.strokeStyle=offset===0?'#e1d9aa':'#a2cbba80';g.lineWidth=1;g.stroke();
+  }
+  line(g,xOf(mainland.x),zOf(mainland.z),xOf(mainland.x),zOf(mainland.z-pier.length),paper,large?3:1.5);
   g.restore();
   circle(g,c,c,c-2,'#ced8ceab',1.1);
   circle(g,c,c,edge,'#91beba66',0.9);
@@ -67,13 +76,13 @@ function makeChart(canvas,large=false){
     const x=xOf(s.x),y=zOf(s.z);
     ctx.clearRect(0,0,side,side);
     ctx.drawImage(land,0,0,side,side);
-    const next=islands[s.target];
+    const next=destinations[s.target];
     if(next){
       ctx.setLineDash(large?[4,4]:[2.5,2.8]);
       line(ctx,x,y,xOf(next.x),zOf(next.z),gold,large?2:1.4);
       ctx.setLineDash([]);
     }
-    islands.forEach((isle,i)=>{
+    destinations.forEach((isle,i)=>{
       const a=xOf(isle.x),b=zOf(isle.z),selected=i===s.target,visited=s.visited.has(i);
       const r=large?11:5;
       if(selected){
@@ -83,15 +92,24 @@ function makeChart(canvas,large=false){
         ctx.lineWidth=large?2.3:1.6;ctx.strokeStyle=gold;ctx.strokeRect(-r,-r,r*2,r*2);
         ctx.restore();
       }else circle(ctx,a,b,r,'#112d36');
-      if(visited){
+      if(isle===harbour){
+        ctx.save();ctx.translate(a,b);ctx.scale(r,r);
+        const ink=selected?gold:aqua;
+        circle(ctx,0,-.51,.18,ink,.14);
+        line(ctx,0,-.35,0,.61,ink,.16);
+        line(ctx,-.31,-.12,.31,-.12,ink,.14);
+        ctx.beginPath();ctx.arc(0,-.04,.65,.23,Math.PI-.23);ctx.stroke();
+        ctx.restore();
+      }else if(visited){
         line(ctx,a-r*0.65,b,a-r*0.15,b+r*0.43,aqua,large?2:1.35);
         line(ctx,a-r*0.15,b+r*0.43,a+r*0.68,b-r*0.46,aqua,large?2:1.35);
       }else circle(ctx,a,b,large?4:2.7,selected?gold:paper);
       if(large){
         ctx.font='600 13px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
         ctx.strokeStyle='#0a212b';ctx.lineWidth=4;ctx.lineJoin='round';
-        ctx.strokeText(isle.name,a,b-24);
-        ctx.fillStyle=selected?gold:paper;ctx.fillText(isle.name,a,b-24);
+        const labelY=b+(isle===harbour?26:-24);
+        ctx.strokeText(isle.name,a,labelY);
+        ctx.fillStyle=selected?gold:paper;ctx.fillText(isle.name,a,labelY);
       }
     });
     ctx.save();ctx.translate(x,y);ctx.rotate(s.yaw);
@@ -107,7 +125,7 @@ function makeChart(canvas,large=false){
   function pick(event){
     const rect=canvas.getBoundingClientRect();
     const x=(event.clientX-rect.left)*side/rect.width, y=(event.clientY-rect.top)*side/rect.height;
-    return islands.findIndex(isle=>Math.hypot(xOf(isle.x)-x,zOf(isle.z)-y)<=Math.max(32,isle.radius*factor+7));
+    return destinations.findIndex(isle=>Math.hypot(xOf(isle.x)-x,zOf(isle.z)-y)<=Math.max(32,(isle.radius||0)*factor+7));
   }
   return {draw,pick};
 }
@@ -132,7 +150,7 @@ function drawCompass(ctx,s){
   ctx.fillStyle='#fff';ctx.font='600 13px system-ui';ctx.fillText(headingText(s.yaw),c,42);
   ctx.beginPath();ctx.moveTo(c-4,29);ctx.lineTo(c+4,29);ctx.lineTo(c,23);ctx.fill();
   if(s.target<0)return;
-  const rel=wrapped(bearing(s,islands[s.target])-s.yaw)*180/Math.PI;
+  const rel=wrapped(bearing(s,destinations[s.target])-s.yaw)*180/Math.PI;
   const dx=clamp(rel*3.6,-169,169);
   ctx.save();ctx.translate(c+dx,20);ctx.fillStyle='#ffce6b';ctx.strokeStyle='#72552a';ctx.lineWidth=1;
   ctx.beginPath();

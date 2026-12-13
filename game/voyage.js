@@ -1,5 +1,6 @@
 import {shoreRadius} from './islands.js';
 import {lightningAt} from './flash.js';
+import {harbour,clearMainland,haulAlongside} from './harbour.js';
 
 // World units are metres and seconds. North is -Z, angles clockwise from north.
 export const islands = [
@@ -9,6 +10,7 @@ export const islands = [
   {name:'The Narrows', x:-126,z:185,radius:49,height:32,kind:'arches',seed:351},
   {name:'Pine Haven', x:-315,z:-95,radius:60,height:24,kind:'pines',seed:495}
 ];
+export const destinations=[...islands,harbour];
 export const conditions = {
   clear:{name:'Clear',cloud:0,fog:0,rain:0,waves:0.92,wind:8},
   overcast:{name:'Overcast',cloud:0.86,fog:0.05,rain:0,waves:1.08,wind:13},
@@ -23,15 +25,17 @@ const headingText=a=>String(degrees(a)).padStart(3,'0')+'°';
 export const distanceTo=(boat,isle)=>Math.hypot(boat.x-isle.x,boat.z-isle.z);
 export const bearing=(boat,isle)=>Math.atan2(isle.x-boat.x,boat.z-isle.z);
 export function toCoast(boat,isle){
+  if(isle===harbour)return distanceTo(boat,isle);
   const a=Math.atan2(boat.z-isle.z,boat.x-isle.x);
   return distanceTo(boat,isle)-shoreRadius(isle,a);
 }
 
-export function newVoyage() {
+export function newVoyage(fromQuay=false) {
   return {
-    x:0,z:0,yaw:-0.19,speed:0,throttle:0,rudder:0,turn:0,brake:false,blocked:0,impactYaw:0,
+    ...(fromQuay?{x:harbour.x,z:183,yaw:Math.PI}:{x:0,z:0,yaw:-0.19}),
+    speed:0,throttle:0,rudder:0,turn:0,brake:false,blocked:0,impactYaw:0,mooring:null,
     time:3.3, elapsed:0, weather:'auto',cycle:0,forecast:40,sky:{...conditions.clear,flash:0},
-    target:0, visited:new Set(), notices:[], lastContact:-20, completed:false,
+    target:fromQuay?islands.length:0, visited:new Set(), notices:[], lastContact:-20, completed:false,
     track:[], nextSample:0
   };
 }
@@ -99,6 +103,11 @@ export function advanceVoyage(s, input, seconds){
     s.elapsed+=dt;
     s.time+=dt;
     advanceWeather(s,dt);
+    if(s.mooring){
+      haulAlongside(s,dt);
+      if(s.mooring.t===1 && s.target===islands.length) s.target=-1;
+      continue;
+    }
     const throttle=Number(input.up)-Number(input.down);
     // Holding the key against a shoal should not repeatedly restart the boat.
     if(s.blocked!==throttle || Math.abs(s.yaw-s.impactYaw)>0.22) s.blocked=0;
@@ -119,7 +128,7 @@ export function advanceVoyage(s, input, seconds){
     s.yaw+=s.turn*dt;
     s.x+=Math.sin(s.yaw)*s.speed*dt;
     s.z-=Math.cos(s.yaw)*s.speed*dt;
-    let contact='';
+    let contact=clearMainland(s);
     for(let i=0;i<islands.length;i++){
       const isle=islands[i], d=distanceTo(s,isle);
       if(d>isle.radius*1.09+45) continue;
@@ -143,7 +152,7 @@ export function advanceVoyage(s, input, seconds){
       s.impactYaw=s.yaw;
       s.throttle=s.speed=0;
       if(s.elapsed-s.lastContact>4){
-        s.notices.push([contact,'Turn or reverse to head back out']);
+        if(contact!=='South Quay') s.notices.push([contact,'Turn or reverse to head back out']);
         s.lastContact=s.elapsed;
       }
     }

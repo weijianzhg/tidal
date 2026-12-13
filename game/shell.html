@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#091e29">
 <link rel="icon" href="data:,">
-<title>Tidal · The Five Isles</title>
+<title>Tidal · The Five Isles — South Quay</title>
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -60,6 +60,11 @@ kbd{display:inline-flex;font:500 12px system-ui,sans-serif;align-items:center;ju
 .key kbd:last-of-type{margin-right:3px}
 #message{position:absolute;left:50%;top:18%;transform:translate(-50%,-8px);max-width:85vw;width:max-content;text-align:center;background:#071d2bd9;border:var(--edge);padding:13px 26px;border-radius:14px;opacity:0;transition:opacity .35s,transform .35s}
 #message.on{opacity:1;transform:translate(-50%,0)}
+#dock{position:absolute;bottom:calc(var(--bottom) + 64px);left:50%;transform:translateX(-50%);padding:10px 17px;border-radius:12px;background:#092634ee;border:1px solid var(--gold);color:var(--gold);font-weight:600;white-space:nowrap}
+#dock:disabled{color:var(--white);border:var(--edge);cursor:default;pointer-events:none}
+#dock:not(:disabled):hover{background:#174459}
+@media(max-width:580px){#dock{bottom:calc(var(--bottom) + 214px)}}
+@media(max-height:440px){#dock{bottom:calc(var(--bottom) + 58px)}}
 #message b{color:var(--gold);font-size:18px;font-weight:550}
 #message small{display:block;margin-top:4px;font-size:13px}
 #modal{display:grid;place-items:center;background:#020e1982;backdrop-filter:blur(9px);padding:15px;overflow:auto;touch-action:pan-y}
@@ -86,6 +91,7 @@ h2{font-size:26px;font-weight:540;letter-spacing:-.04em}
 #actions .item{background:#fff1;padding:12px 5px;gap:8px;font-size:13px}
 #actions .item:hover{background:#fff2}
 #actions svg{width:18px}
+#actions #light{grid-column:1/-1}
 #resume{margin:18px 0 0;width:100%;padding:12px 0;border-radius:11px;background:var(--gold);color:#10232a;font-weight:610}
 #restart{margin:16px auto 0;color:#d3e2e2;font-size:13px}
 #graphics{margin-top:17px;text-align:center;color:#a6c4cc;font-size:12px;font-variant-numeric:tabular-nums}
@@ -140,7 +146,7 @@ h2{font-size:26px;font-weight:540;letter-spacing:-.04em}
 <div id="hud" hidden>
   <div id="shade"></div>
   <button id="course" title="Select a destination (M)"><svg class="target" viewBox="0 0 32 38"><path d="M16 2 30 18 16 34 2 18Z"/><path d="m16 12 5 6-5 6-5-6Z" fill="currentColor" stroke="none"/></svg>
-    <span><b><span id="place">Beacon Isle</span><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></b><small id="distance"></small></span>
+    <span><b><span id="place">South Quay</span><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></b><small id="distance"></small></span>
   </button>
   <canvas id="compass" width="900" height="130" aria-label="Heading and direction to destination"></canvas>
   <div id="topright">
@@ -148,6 +154,7 @@ h2{font-size:26px;font-weight:540;letter-spacing:-.04em}
     <button class="round" id="pause" title="Pause and settings (Esc)" aria-label="Pause"></button>
   </div>
   <div id="message" role="status"><b></b><small></small></div>
+  <button id="dock" hidden></button>
   <div id="instruments">
     <div><span id="speed">0.0</span><span id="unit">kn</span></div>
     <div id="power"><span id="gear">Throttle</span><span id="throttle">0%</span></div>
@@ -171,8 +178,8 @@ h2{font-size:26px;font-weight:540;letter-spacing:-.04em}
   <section id="chartPanel" class="surf" role="dialog" aria-modal="true" aria-label="Nautical chart" hidden>
     <header><div><p class="kicker" id="progress"></p><h2>The Five Isles</h2></div><button class="round close" aria-label="Close chart"></button></header>
     <div id="plot">
-      <canvas id="large" aria-label="Select an island on the chart or use the list"></canvas>
-      <div><p class="bodycopy">Choose a destination. Sail within 38 m of its shore to log a visit.</p><div id="routes"></div></div>
+      <canvas id="large" aria-label="Select a destination on the chart or use the list"></canvas>
+      <div><p class="bodycopy">Sail within 38 m of each island to log a visit. Moor at the mainland pier below 4 kn.</p><div id="routes"></div></div>
     </div>
   </section>
   <section id="pausePanel" class="surf" role="dialog" aria-modal="true" aria-label="Pause menu" hidden>
@@ -181,6 +188,7 @@ h2{font-size:26px;font-weight:540;letter-spacing:-.04em}
     <div id="actions">
       <button class="item" id="audio"></button><button class="item" id="switch"></button>
       <button class="item" id="full"></button><button class="item" id="toggleChart"></button>
+      <button class="item" id="light"></button>
     </div>
     <button id="resume">Resume voyage</button>
     <button id="restart">Start over</button>

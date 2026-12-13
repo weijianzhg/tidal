@@ -1,5 +1,17 @@
 # Tidal · The Five Isles
 
+## South Quay local edition
+
+This checkout includes the mainland and its harbour. Run `node build.mjs` and open **index.html** to play this version offline. The original release links below still point to the upstream game.
+
+You start facing South Quay, 119 m from the berth. Hold **W** briefly and release it. Use **Space** to brake as you reach the pier. Below 4 kn and within 12 m of either side, press **E** or select **Moor**. The boat aligns with the pier and ties up. Press **E** or select **Cast off** to release the lines. Use **S** to back away if the bow faces land.
+
+Press **L** to switch between daylight and dusk or choose the lighting in the pause menu. Press **M** to set a course to South Quay or any island. The mainland is a separate harbour and the five islands still count towards the original exploration challenge.
+
+Run `node --test *.test.mjs` to include the docking and coastal navigation tests.
+
+## Original release
+
 Pilot an 11-metre launch through a chain of five islands. Follow the lighthouse, steer through a squall, or cut the engine and watch for humpbacks.
 
 **[Download Tidal.html for Windows, macOS or Linux](https://github.com/weijianzhg/tidal/releases/latest/download/Tidal.html)** · [Windows ZIP with desktop shortcut](https://github.com/weijianzhg/tidal/releases/latest/download/Tidal-Windows.zip) · [All releases](https://github.com/weijianzhg/tidal/releases)
@@ -83,7 +95,7 @@ For development, use Node.js 22.23 or later. The game has no npm dependencies. F
 
 ```sh
 node build.mjs
-node --test ocean.test.mjs game.test.mjs wildlife.test.mjs
+node --test ocean.test.mjs game.test.mjs wildlife.test.mjs harbour.test.mjs
 ```
 
 Open the generated **index.html** in a browser. The release file **Tidal.html** is the same file renamed. On Ubuntu, `node desktop/package-windows.mjs` rebuilds the game and creates the Windows ZIP using `gdk-pixbuf-thumbnailer` and `zip`.

@@ -3,7 +3,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 const local = name => new URL(name, import.meta.url);
 const read = name => readFileSync(local(name),'utf8');
 const scripts = ['foam.js','spectrum.js','cpu-fft.js','game/audio.js','game/webgpu.js',
-  'game/webgl.js','game/mesh.js','game/ship.js','game/islands.js','game/flash.js','game/voyage.js',
+  'game/webgl.js','game/mesh.js','game/ship.js','game/harbour.js','game/coast.js','game/islands.js','game/flash.js','game/voyage.js',
   'game/gulls.js','game/whale.js','game/encounters.js','game/spray.js',
   'game/chart.js','game/interface.js','game/main.js'];
 const bundle = scripts.map(file=>'// '+file+'\n'+read(file).replace(/^import .*;$/gm,'').replace(/^export /gm,'')).join('\n');

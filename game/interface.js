@@ -27,7 +27,7 @@ function setupGame(redraw){
   const modal=$('modal');
   const wx=$('forecast');
   const message=$('message');
-  let until=-1, previousWeather='',lastFocus, confirmReset=false;
+  let until=-1, previousWeather='',lastFocus, confirmReset=false, lastDock='';
   function notify(title,sub,seconds=3.8){
     message.querySelector('b').textContent=title;
     message.querySelector('small').textContent=sub;
@@ -58,12 +58,20 @@ function setupGame(redraw){
     }
   }
   function update(){
-    const dest=islands[game.target];
-    $('place').textContent=dest?dest.name:'Free sailing';
+    const dest=destinations[game.target];
+    const dock=dockState(game);
+    if(dock!==lastDock){
+      const action=dock==='Moor'||dock==='Cast off';
+      $('dock').hidden=!dock;
+      $('dock').disabled=!action;
+      $('dock').innerHTML=(touch?'':action?'<kbd>E</kbd>':dock==='Slow below 4 kn'?'<kbd>Space</kbd>':'')+dock;
+      lastDock=dock;
+    }
+    $('place').textContent=dest?dest.name:game.mooring?'South Quay':'Free sailing';
     $('distance').textContent=(dest?Math.max(0,Math.ceil(toCoast(game,dest)))+' m  ·  ':'')+game.visited.size+' / 5 explored';
     $('speed').textContent=(Math.abs(game.speed)*1.94384).toFixed(1);
     const fraction=game.throttle;
-    $('gear').textContent=fraction<0?'Reverse':'Throttle';
+    $('gear').textContent=game.mooring?(game.mooring.t<1?'Mooring':'Moored'):fraction<0?'Reverse':'Throttle';
     $('bar').style.background=fraction<0?'var(--gold)':'var(--aqua)';
     $('throttle').textContent=Math.round(Math.abs(fraction)*100)+'%';
     $('bar').style.width=Math.abs(fraction)*100+'%';
@@ -85,18 +93,19 @@ function setupGame(redraw){
     if(i<0)return;
     game.target=i;
     dialog('');
-    notify(islands[i].name,'Course set · '+headingText(bearing(game,islands[i]))+' · '+Math.ceil(toCoast(game,islands[i]))+' m to shore',2.2);
+    const dest=destinations[i];
+    notify(dest.name,'Course set · '+headingText(bearing(game,dest))+' · '+Math.ceil(toCoast(game,dest))+(dest===harbour?' m to pier':' m to shore'),2.2);
   }
   function showRoutes(){
     $('progress').textContent='Nautical chart · '+game.visited.size+' / 5 explored';
     large.draw(game);
-    $('routes').replaceChildren(...islands.map((isle,i)=>{
+    $('routes').replaceChildren(...destinations.map((isle,i)=>{
       const button=document.createElement('button');
       const visited=game.visited.has(i);
       button.className='row'+(visited?' visited':'');
       button.setAttribute('aria-pressed',String(i===game.target));
-      button.innerHTML='<em>'+(visited?icon('tick'):'0'+(i+1))+'</em><span><strong>'+isle.name+'</strong><small>'+
-        Math.ceil(toCoast(game,isle))+' m · '+headingText(bearing(game,isle))+'</small></span>'+icon('right');
+      button.innerHTML='<em>'+(isle===harbour?'⚓':visited?icon('tick'):'0'+(i+1))+'</em><span><strong>'+isle.name+'</strong><small>'+
+        (isle===harbour?'Mainland · ':'')+Math.ceil(toCoast(game,isle))+' m · '+headingText(bearing(game,isle))+'</small></span>'+icon('right');
       button.onclick=()=>selectRoute(i);
       return button;
     }));
@@ -126,6 +135,7 @@ function setupGame(redraw){
       $('graphics').textContent=canvas.dataset.renderer+' · '+canvas.width+' × '+canvas.height;
       $('restart').textContent='Start over';
       $('switch').innerHTML=icon('camera')+(view.deck?'Chase view':'Deck view');
+      $('light').innerHTML=icon('clear')+(view.dusk?'Switch to daylight':'Switch to dusk')+' · L';
       $('full').innerHTML=icon('expand')+(document.fullscreenElement?'Exit full':'Fullscreen');
     }
     if(which)$(which+'Panel').querySelector('.close').focus({preventScroll:true});
@@ -166,22 +176,33 @@ function setupGame(redraw){
   $('pause').onclick=()=>dialog('pause');
   $('switch').onclick=$('look').onclick=changeCamera;
   $('audio').onclick=()=>{view.sound=!view.sound;listen()};
+  $('light').onclick=()=>{
+    view.dusk=!view.dusk;
+    if(view.dialog)dialog('');
+    redraw();
+  };
   $('full').hidden=!document.fullscreenEnabled;
   $('full').onclick=fullscreen;
   $('resume').onclick=()=>dialog('');
   $('restart').onclick=()=>{
     if(!confirmReset){confirmReset=true;$('restart').textContent='Confirm new voyage';return}
-    Object.assign(game,newVoyage());
+    Object.assign(game,newVoyage(true));
     view.deck=false;resetCamera();camera.follow=game.yaw;
     message.classList.remove('on');dialog('');
   };
-  $('instructions').textContent=(touch?'Use the arrows for steering and throttle. Tap the square to stop.':'W / S set the throttle. A / D steer. Space stops the engine. C switches views. M opens the chart.')+' Drag to look around. Explore all five islands in any order.';
+  $('instructions').textContent=(touch?'Use the arrows to steer and set the throttle. Tap the square to stop.':'W / S set the throttle. A / D steer. Space brakes. C switches views. M opens the chart.')+' Drag to look around. Slow below 4 kn within 12 m of the South Quay pier. '+(touch?'Tap Moor or Cast off.':'Press E to moor or cast off.');
   for(const btn of modal.querySelectorAll('.close')){
     btn.innerHTML=icon('close');btn.onclick=()=>dialog('');
   }
   modal.onclick=e=>{if(e.target===modal)dialog('')};
   function brake(){game.throttle=0;game.brake=true;redraw();}
   $('stop').onclick=brake;
+  function moor(){
+    simulate();release();
+    toggleMooring(game);
+    $('dock').blur();redraw();
+  }
+  $('dock').onclick=moor;
   for(const button of document.querySelectorAll('[data-drive]')){
     const key=button.dataset.drive;
     button.innerHTML=icon(key);
@@ -213,6 +234,8 @@ function setupGame(redraw){
       simulate();helm[keyMap[code]]=true;
       if(code==='Space')brake();
     }else if(!e.repeat){
+      if(code==='KeyE')moor();
+      if(code==='KeyL')$('light').click();
       if(code==='KeyC')changeCamera();
       if(code==='KeyR')resetCamera();
       if(code==='KeyF')fullscreen();

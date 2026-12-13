@@ -2,9 +2,9 @@ const params=new URLSearchParams(location.search);
 let canvas=document.querySelector('#ocean');
 const status=document.querySelector('#status');
 const defaults={orbit:0.17,pitch:-0.127,zoom:1};
-const game=newVoyage();
+const game=newVoyage(true);
 const helm={up:false,down:false,left:false,right:false,stop:false};
-const view={...defaults,deck:false,dialog:'',sound:false};
+const view={...defaults,deck:false,dialog:'',sound:false,dusk:false};
 const audio=createAmbience();
 const frameData=new Float32Array(frameSize);
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -19,15 +19,17 @@ if(shot) game.time=clamp(Number(params.get('t'))||0,0,36000);
 if(Object.hasOwn(conditions,params.get('weather'))) changeWeather(game,params.get('weather'),true);
 if(params.get('camera')==='deck') view.deck=true;
 if(params.has('yaw')) game.yaw=Number(params.get('yaw'))||0;
-const camera={...defaults,follow:game.yaw,roll:0,pitchHull:0,y:0,port:0,starboard:0};
+const camera={...defaults,follow:game.yaw,roll:0,pitchHull:0,y:0,port:0,starboard:0,dusk:0};
 
 function cameraFrame(spectrum,N,w,h,dt,initial) {
   const {sin,cos}=Math;
   const {x,z,yaw,time,speed,sky,turn}=game;
   const cy=cos(yaw),sy=sin(yaw);
-  const center=spectrum.sample(x,z,time,sky.waves);
-  const fore=spectrum.sample(x+sy*3.7,z-cy*3.7,time,sky.waves);
-  const back=spectrum.sample(x-sy*3.7,z+cy*3.7,time,sky.waves);
+  const shelter=clamp(Math.hypot((x-mainland.x)*.67,z-mainland.z)/86,0,1);
+  const sea=sky.waves*(.28+.72*shelter*shelter*(3-2*shelter));
+  const center=spectrum.sample(x,z,time,sea);
+  const fore=spectrum.sample(x+sy*3.7,z-cy*3.7,time,sea);
+  const back=spectrum.sample(x-sy*3.7,z+cy*3.7,time,sea);
   const smooth=(key,goal,rate)=>{
     camera[key]+=(goal-camera[key])*(initial?1:1-Math.exp(-rate*dt));
     return camera[key];
@@ -48,7 +50,9 @@ function cameraFrame(spectrum,N,w,h,dt,initial) {
     const energy=clamp(.042*Math.max(0,speed)+.37*Math.max(0,climb)+depth*1.3-.056,0,1);
     return smooth(hand<0?'port':'starboard',energy,13);
   }
-  const offset=view.deck?0:defaults.orbit*(1-clamp(Math.abs(speed)/10,0,1))*clamp((w/h-0.38)*1.9,0.28,1);
+  const nearPier=clamp((55-distanceTo(game,harbour))/35,0,1);
+  const restingOrbit=defaults.orbit-(defaults.orbit+.075)*nearPier*nearPier*(3-2*nearPier);
+  const offset=view.deck?0:restingOrbit*(1-clamp(Math.abs(speed)/10,0,1))*clamp((w/h-.38)*1.9,.28,1);
   const orbit=smooth('orbit',view.orbit-defaults.orbit+offset,9);
   const pitch=smooth('pitch',view.pitch,10);
   const zoom=smooth('zoom',view.zoom,10);
@@ -71,6 +75,10 @@ function cameraFrame(spectrum,N,w,h,dt,initial) {
         if(toCoast({x:x-sin(pan)*d,z:z+cos(pan)*d},isle)<1.8){arm=d;break;}
       }
     }
+    for(let d=7.7;d<arm;d+=.55){
+      const cx=x-sin(pan)*d,cz=z+cos(pan)*d;
+      if(coastZ(cx)-cz<1.6){arm=d;break;}
+    }
     eye=[x-sin(pan)*arm,y*0.68+2.49+arm*(0.033-Math.tan(pitch)),z+cos(pan)*arm];
     roll=0.20*heel;
   }
@@ -82,7 +90,7 @@ function cameraFrame(spectrum,N,w,h,dt,initial) {
     s*c2,s2,-c*c2,tanY,
     c*cc-s*s2*ss,c2*ss,s*cc+c*s2*ss,tanY*w/h,
     -c*ss-s*s2*cc,c2*cc,-s*ss+c*s2*cc,sky.waves,
-    w,h,1/N,0,
+    w,h,1/N,shot||reduceMotion.matches?Number(view.dusk):smooth('dusk',Number(view.dusk),3),
     sky.cloud,sky.fog,sky.rain,reduceMotion.matches?0:sky.flash,
     x,y,z,speed,...beam,turn,...mast,pressure(-1),...aft,pressure(1)
   ]);
@@ -153,9 +161,11 @@ async function start(){
     if(canvas.width!==w) canvas.width=w;
     if(canvas.height!==h) canvas.height=h;
     const height=cameraFrame(spectrum,N,w,h,dt,initial);
+    world.lamps(frameData);
     initial=false;
     used=0;
     const ambient=animate(game,wildlife,frameData,spectrum);
+    mooringLines(game,wildlife,frameData);
     ambient.impact=Math.max(frameData[35],frameData[39]);
     const drops=spray(game,frameData,ambient);
     audio.update(game.time,game.sky.waves,height,game.speed,game.sky.rain,ambient);

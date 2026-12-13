@@ -1,3 +1,4 @@
+import {coastZ} from './harbour.js';
 // Six herring gulls share a flight direction but keep their own stroke, bank,
 // and altitude. Coordinates in this formation are starboard, forward, height.
 const gullFormation = [
@@ -55,6 +56,7 @@ export function drawGulls(mesh, flock, age) {
         const gap=hypot(px-isle.x,pz-isle.z)-isle.radius;
         y+=(1-ease(5,99,gap))*Math.max(0,53-y);
       }
+      y+=(1-ease(0,65,coastZ(px)-pz))*Math.max(0,41-y);
       return [px,y,pz];
     }
     const [x,y,z]=path(age), a=path(age-0.10), b=path(age+0.10);

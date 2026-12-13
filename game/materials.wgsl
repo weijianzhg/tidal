@@ -5,6 +5,19 @@ fn boatBasis(point: vec3f) -> vec3f {
   }
   return point.x*u.beam.xyz + point.y*u.mast.xyz + aft*u.aft.xyz;
 }
+// Broken bonds on dressed stone, overlapping slate courses and salt stains.
+// Fade individual joints before they become smaller than a screen pixel.
+fn courses(uv: vec2f, scale: f32, dist: f32) -> f32 {
+  let row: f32 = floor(uv.y*scale);
+  let brick: vec2f = vec2f(uv.x*scale*.53+fract(row*.5),uv.y*scale);
+  let cell: vec2f = floor(brick);
+  let noise: f32 = fract(52.982*fract(dot(cell,vec2f(.06711056,.00583715))));
+  let joint: vec2f = min(fract(brick),1.0-fract(brick));
+  let width: f32 = min(.22,.018+dist*scale*.00046);
+  let gap: f32 = smoothstep(.012,.012+width,min(joint.x*1.9,joint.y));
+  let grain: f32 = .86+noise*.27+.12*fract(brick.y);
+  return mix(grain*(.56+.44*gap),1.0,smoothstep(58.0,183.0,dist*scale));
+}
 fn materialColor(p: vec3f, norm: vec3f, tint: vec3f, props: vec2f, pos: vec3f, screen: vec2f) -> vec3f {
   let kind: f32 = props.x;
   let V: vec3f = normalize(u.eye.xyz - p);
@@ -13,13 +26,14 @@ fn materialColor(p: vec3f, norm: vec3f, tint: vec3f, props: vec2f, pos: vec3f, s
   let L: vec3f = normalize(vec3f(0.41,0.59,-0.82));
   let direct: f32 = max(0.0,dot(n,L));
   let hemi: f32 = 0.5+0.5*n.y;
-  let sunPower: f32 = 1.0 - u.weather.x*0.92;
+  let sunPower: f32 = (1.0 - u.weather.x*0.92)*(1.0-u.frame.w*.935);
   let dim: f32 = 1.0 - u.weather.x*0.29 - u.weather.z*0.16;
   let R: vec3f = reflect(-V,n);
   let rim: f32 = pow(1.0-clamp(dot(n,V),0.0,1.0),4.0);
   let sheen: f32 = pow(max(0.0,dot(R,L)),33.0);
-  var warm: vec3f = vec3f(1.3,0.88,0.52)*sunPower;
-  let ambient: vec3f = mix(vec3f(0.105,0.18,0.21),vec3f(0.63,0.73,0.95),hemi)*dim;
+  let exposure: f32 = sunlight(p+n*.17);
+  var warm: vec3f = vec3f(1.3,0.88,0.52)*sunPower*exposure;
+  let ambient: vec3f = mix(vec3f(0.105,0.18,0.21),vec3f(0.63,0.73,0.95),hemi)*dim*duskScale();
   let bounced: vec3f = vec3f(0.125,0.086,0.07)*(1.0-abs(n.y))*sunPower;
   let dist: f32 = length(p-u.eye.xyz);
   let lod: f32 = clamp(log2(dist*0.085),0.0,5.4);
@@ -28,11 +42,41 @@ fn materialColor(p: vec3f, norm: vec3f, tint: vec3f, props: vec2f, pos: vec3f, s
     let uv: vec2f = p.xz + vec2f(0.42,-0.78)*p.y;
     let rocky: vec4f = foamTexture(uv/26.0,lod-1.5);
     let flecks: vec4f = foamTexture(uv/4.0,lod);
-    paint *= (0.35+0.72*rocky.x+0.49*flecks.x+0.19*flecks.y);
+    let strata: f32 = foamTexture(vec2f(uv.x*.032,(p.y+.11*p.x-.16*p.z)*.43),lod).r;
+    paint *= (0.10+0.68*rocky.x+0.51*flecks.x+0.30*flecks.y+.57*strata);
+    let damp: f32 = 1.0-smoothstep(.3,2.45,p.y+.74*(flecks.x-.5));
+    paint *= mix(vec3f(1.0),vec3f(.39,.54,.51),damp);
+    paint += vec3f(.077,.103,.026)*smoothstep(.53,.81,rocky.x)*smoothstep(.3,.84,n.y)*(1.0-damp);
   }
   if(kind>3.5 && kind<4.5) {
     let wood: vec4f = foamTexture(vec2f(pos.x*1.7+pos.y*0.33,pos.z*0.10+pos.y*0.32),lod);
-    paint *= 0.81+0.31*wood.a+0.08*wood.b;
+    paint *= 0.61+0.59*wood.a+0.17*wood.b;
+  }
+  if(kind>7.5 && kind<11.5){
+    let coords: vec2f = vec2f(p.x+p.z*.69,p.z*.41+p.y-.32*p.x);
+    let patina: vec4f = foamTexture(coords*.134,lod-.82);
+    let dust: vec4f = foamTexture(coords*1.42,lod+.75);
+    let face: f32 = dot(p.xz,normalize(vec2f(.0001,0.)+vec2f(n.z,-n.x)));
+    if(kind<8.5){
+      let v: f32 = mix(p.y,p.z,smoothstep(.78,.95,abs(n.y)));
+      let u1: f32 = mix(face,p.x,smoothstep(.78,.95,abs(n.y)));
+      paint *= courses(vec2f(u1,v)+.038*patina.rg,2.3,dist)*(.52+.63*patina.r+.28*dust.a);
+      let tide: f32 = smoothstep(.36,1.7,p.y-.56*patina.r);
+      paint *= mix(vec3f(.21,.31,.24),vec3f(1.0),tide);
+    }else if(kind<9.5){
+      paint *= courses(vec2f(face,p.y*1.54),3.7,dist)*(.63+.45*patina.r+.18*dust.b);
+    }else if(kind<10.5){
+      let stains: f32 = foamTexture(vec2f(face*.37,p.y*.046),lod).r;
+      paint *= .62+.29*patina.a+.21*stains+.07*dust.b;
+    }else{
+      let field: f32 = foamTexture(p.xz*.029+vec2f(.11)*patina.r,lod-2.7).r;
+      paint *= .41+.59*field+.42*patina.r+.21*dust.a;
+      paint += vec3f(.089,.059,.004)*smoothstep(.52,.84,field);
+    }
+  }
+  if(kind>12.5){
+    let needles: vec4f = foamTexture(vec2f(p.x+.79*p.z,p.y*.66+p.z*.17)*.78,lod-.3);
+    paint *= .42+.74*needles.x+.4*needles.a;
   }
   // Project the wheelhouse roof onto the moving deck in ship coordinates.
   if(props.y>0.5 && pos.y<3.16){
@@ -41,7 +85,7 @@ fn materialColor(p: vec3f, norm: vec3f, tint: vec3f, props: vec2f, pos: vec3f, s
     let shadow: f32 = 1.0-smoothstep(-0.07,0.13,max(hit.x,hit.y));
     warm *= 1.0-0.92*shadow;
   }
-  var lit: vec3f = paint*(ambient+bounced+direct*warm);
+  var lit: vec3f = paint*((ambient+bounced)*(.68+.32*exposure)+direct*warm);
   var wet: f32 = u.weather.z*0.42;
   if(kind<0.5 || (kind>3.5 && kind<4.5)){
     lit += warm*sheen*0.09 + vec3f(0.072,0.080,0.095)*rim*hemi;
@@ -55,16 +99,29 @@ fn materialColor(p: vec3f, norm: vec3f, tint: vec3f, props: vec2f, pos: vec3f, s
       lit = paint*0.23 + mix(environment,reflection,0.25)*(0.18+0.53*rim) + vec3f(0.002,0.005,0.009);
     }
   } else if(kind<3.5) {
-    lit = paint * 3.7;
+    let wavering: f32 = .87+.16*foamTexture(vec2f(p.x+.8*p.z,p.y)*.67,lod).a;
+    lit = paint * (1.68+1.33*u.weather.x+1.6*u.frame.w)*wavering;
   } else if(kind>5.5 && kind<6.5){
     wet = 1.0;
     let glint: vec3f = sky(normalize(vec3f(R.x,max(0.026,R.y),R.z)),3.5);
     lit = lit*0.70+glint*(0.055+0.34*rim)*smoothstep(-0.26,0.42,R.y);
     lit += warm*(0.34*sheen+0.57*pow(max(0.0,dot(R,sunDirection())),65.0));
-  } else if(kind>6.5){
+  } else if(kind>6.5 && kind<7.5){
     let back: f32 = max(0.0,dot(-V,sunDirection()));
     lit *= 0.79-0.59*pow(back,5.0)*sunPower;
     lit += paint*warm*rim*0.11;
+  } else if(kind>11.5 && kind<12.5){
+    lit=paint*lensGain(V);
+  }
+  if(dist<170.0 && kind!=3.0){
+    var pool: f32 = 0.0;
+    for(var i: i32=0;i<8;i++){
+      let delta: vec3f = u.lamps[i].xyz-p;
+      let radius2: f32 = dot(delta,delta);
+      let fall: f32 = max(0.0,1.0-radius2*.010);
+      pool += fall*fall*max(.12,dot(n,normalize(delta)))*u.lamps[i].w/(1.0+radius2);
+    }
+    lit += (paint+.04)*vec3f(1.0,.485,.155)*pool*(1.42+u.weather.x+2.9*u.frame.w);
   }
   if(props.y>0.5 && pos.y<0.85){
     // Damp paint at the moving waterline picks up narrow reflections.
@@ -85,11 +142,11 @@ fn materialColor(p: vec3f, norm: vec3f, tint: vec3f, props: vec2f, pos: vec3f, s
       lit *= 0.72+0.28*smoothstep(0.0,0.36,deckAO);
     }
   } else {
-    lit *= 0.50 + 0.50*smoothstep(-0.55,2.15,p.y);
+    lit *= 0.48 + 0.52*smoothstep(-0.25,2.15,p.y);
     let horizon: vec3f = mix(vec3f(0.28,0.37,0.50),vec3f(0.99,0.60,0.32),pow(max(0.0,dot(-V,sunDirection())),18.0));
-    lit = mix(lit,horizon,(1.0-exp(-dist*0.00079))*(1.0-0.6*u.weather.x));
+    lit = mix(lit,horizon*duskScale(),(1.0-exp(-dist*.00094))*(1.0-0.6*u.weather.x));
   }
-  return develop(mix(lit,mistColor(-V),airOpacity(dist)),screen);
+  return develop(mix(lit,mistColor(-V),airOpacity(dist))+beaconGlow(-V,dist),screen);
 }
 
 fn sprayColor(radial: vec3f, screen: vec2f) -> vec4f {
@@ -98,5 +155,5 @@ fn sprayColor(radial: vec3f, screen: vec2f) -> vec4f {
   let sun: f32 = pow(max(0.0,dot(viewRay(screen),sunDirection())),14.0);
   let glow: vec3f = vec3f(1.0,0.74,0.40)*sunStrength()*(0.12+sun*0.59);
   let mist: vec3f = vec3f(0.45,0.56,0.63)*(1.0-0.51*u.weather.x)+glow+vec3f(0.41,0.56,0.80)*u.weather.w;
-  return vec4f(develop(mist,screen),opacity);
+  return vec4f(develop(mist*duskScale(),screen),opacity);
 }
