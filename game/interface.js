@@ -3,6 +3,7 @@ function setupGame(redraw){
   const shapes={
     clear:'<circle cx="12" cy="12" r="4.4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>',
     overcast:'<path d="M7 18a5 5 0 0 1-.8-9.94A6.5 6.5 0 0 1 18.6 10 4 4 0 1 1 18 18Z"/>',
+    storm:'<path d="M6 15a5 5 0 0 1 0-9 6 6 0 0 1 11 1 4.2 4.2 0 0 1 1 8M13 10l-4 6h5l-3 6"/>',
     squall:'<path d="M5 15a4.5 4.5 0 0 1 1-8.7 6 6 0 0 1 11.7 1.1 4 4 0 0 1 1.4 7.6M9 14l-2 5m7-4-2 6m6-4-1 3"/>',
     fog:'<path d="M5 6h16M2 10h14m4 0h2M8 14h13M3 18h15"/>',
     auto:'<path d="M3.5 10A8.5 8.5 0 0 1 19 7l1.6 2m0-5v5h-5M20.5 14A8.5 8.5 0 0 1 5 17l-1.6-2m0 5v-5h5"/>',
@@ -26,7 +27,8 @@ function setupGame(redraw){
   const compass=$('compass').getContext('2d');
   compass.scale(2.5,2.5);
   const rain=$('rain').getContext('2d');
-  const drops=Array.from({length:460},(_,i)=>[Math.random(),Math.random(),0.44+Math.random(),i%4]);
+  const drops=Array.from({length:1080},()=>[Math.random(),Math.random(),0.57+Math.random()*.72]);
+  let rainClock=0,rainDrift=0;
   const touch=matchMedia('(pointer:coarse)').matches;
   const modal=$('modal');
   const wx=$('forecast');
@@ -45,56 +47,71 @@ function setupGame(redraw){
     const w=innerWidth,h=innerHeight;
     if(el.width!==w||el.height!==h){el.width=w;el.height=h;}
     rain.clearRect(0,0,w,h);
-    const wind=(0.19*Math.cos(game.yaw)+game.turn*0.25);
-    const t=game.time;
+    // Project the wind relative to the moving camera. Integrate lateral
+    // travel so drops don't teleport when the boat turns or a gust hits.
+    const {gale,gust}=game.sky;
+    const dx=frameData[8],dz=frameData[10];
+    const apparent=(.556*dx+.831*dz)*game.sky.wind-game.speed*(Math.sin(game.yaw)*dx-Math.cos(game.yaw)*dz)*1.94;
+    const wind=clamp(apparent*.028,-1.6,1.6);
+    const t=game.time, reduced=reduceMotion.matches;
+    const dt=clamp(t-rainClock,0,.25);
+    rainClock=t;
+    if(!reduced)rainDrift+=dt*wind*1.29*h/w;
+    const count=460+Math.floor(440*gale+180*gust);
+    const opacity=strength*(view.deck ? .77 : 1)*(reduced ? .4 : 1);
     for(let i=0;i<4;i++){
       rain.beginPath();
-      for(const [x,y,r,layer] of drops){
-        if(layer!==i)continue;
-        const u=((x+t*r*0.145)%1)*w;
-        const v=((y+t*r*1.29)%1)*(h+24)-12;
-        const length=(7+i*3)*r;
-        rain.moveTo(u,v);rain.lineTo(u+length*wind,v+length);
+      for(let j=i;j<count;j+=4){
+        const [x,y,r]=drops[j];
+        const u=((x+rainDrift*r)%1+1)%1*(w+90)-45;
+        const v=((y+(reduced?0:t*r*1.29))%1)*(h+42)-21;
+        const length=(6+i*3)*r*(1+.37*gale+.27*gust);
+        rain.moveTo(u,v);rain.lineTo(u+length*(wind+.08*(r-1)),v+length);
       }
-      rain.lineWidth=0.55+i*0.24;
-      rain.strokeStyle='rgba(219,241,255,'+strength*(0.24-i*0.042)+')';
+      rain.lineWidth=.55+i*.24;
+      rain.strokeStyle='rgba(219,241,255,'+opacity*(.21-i*.036+frameData[23]*.14)+')';
       rain.stroke();
     }
   }
 
   const updateInstruments=instruments($,touch);
   function update(){
-    if(previousMode!==game.mode){
-      previousMode=game.mode;
+    const modeKey=game.passage?'passage':game.mode;
+    if(previousMode!==modeKey){
+      previousMode=modeKey;
+      $('weather').disabled=$('modes').hidden=!!game.passage;
+      $('endRun').hidden=!game.passage;
+      previousWeather='';
       for(const mode of ['cruise','fishing'])$(mode).setAttribute('aria-pressed',String(mode===game.mode));
     }
     updateInstruments();
     const key=condition(game),wind=Math.round(game.sky.wind);
     if(previousWeather!==key+wind){
-      $('weather').innerHTML=icon(key)+'<span>'+conditions[key].name+' · '+wind+' kn</span>'+icon('down','down');
-      $('weather').title=conditions[key].name+' · '+wind+' kn wind (V)';
+      $('weather').innerHTML=icon(key)+'<span>'+weatherOptions[key].name+' · '+wind+' kn</span>'+icon('down','down');
+      $('weather').title=weatherOptions[key].name+' · '+wind+' kn wind'+(game.passage?'':' (V)');
+      $('weather').setAttribute('aria-label',game.passage?$('weather').title:'Change weather');
       previousWeather=key+wind;
     }
     if(game.notices.length)notify(...game.notices.shift());
     if(game.elapsed>until||game.fish.wreck)message.hidden=true;
-    mini.draw(game);
+    mini.draw(game,game.mode==='fishing'&&!game.passage);
     if(!$('compass').hidden)drawCompass(compass,game);
     drawRain();
-    if(game.fish.wreck?.time>4.1&&!view.dialog)dialog('loss');
+    if((game.passage?.result||game.fish.wreck?.time>4.1)&&!view.dialog)dialog('loss');
   }
   function selectRoute(i){
-    if(i<0)return;
+    if(i<0||game.passage&&i!==islands.length)return;
     game.target=i;
     message.hidden=true;dialog('');
   }
   function showRoutes(){
-    $('progress').textContent='Chart · '+game.visited.size+' of 5 islands visited';
-    $('chartTabs').hidden=game.mode==='cruise';
-    $('clearRoute').hidden=game.target<0;
+    $('progress').textContent=game.passage?'Storm run · South Quay':'Chart · '+game.visited.size+' of 5 islands visited';
+    $('chartTabs').hidden=!!game.passage||game.mode==='cruise';
+    $('clearRoute').hidden=!!game.passage||game.target<0;
     large.draw(game,showBanks);
     $('banks').setAttribute('aria-pressed',String(showBanks));
     $('isles').setAttribute('aria-pressed',String(!showBanks));
-    const choices=[harbour,...(showBanks?grounds:islands)];
+    const choices=game.passage?[harbour]:[harbour,...(showBanks?grounds:islands)];
     $('routes').replaceChildren(...choices.map(isle=>{
       const i=destinations.indexOf(isle);
       const button=document.createElement('button');
@@ -180,7 +197,7 @@ function setupGame(redraw){
   $('leave').onclick=$('guideDone').onclick=()=>dialog('');
   function workGear(){
     simulate();
-    if(game.fish.wreck)return;
+    if(game.passage||game.fish.wreck)return;
     if(game.mode==='cruise'){changeMode('fishing');return}
     if(game.mooring?.t===1)return dialog('market');
     if(game.fish.hold>=holdLimit&&game.fish.phase==='stowed')return selectRoute(islands.length);
@@ -212,8 +229,26 @@ function setupGame(redraw){
     Object.assign(view,defaults);
     clock=0;redraw();
   }
+  let pausedTrip;
+  function stormRun(){
+    simulate();
+    if(!game.passage){
+      if(game.fish.wreck)return;
+      saveConsumption(true);
+      pausedTrip=game;
+    }
+    game=newStormRun();
+    resetView();dialog('');
+  }
+  function returnTrip(){
+    game=pausedTrip;
+    pausedTrip=null;
+    resetView();dialog('');
+  }
+  $('endRun').innerHTML=icon('close')+'Leave run';
+  $('endRun').onclick=$('returnTrip').onclick=returnTrip;
   function changeMode(mode){
-    if(mode===game.mode||game.fish.wreck)return;
+    if(game.passage||mode===game.mode||game.fish.wreck)return;
     simulate();
     if(game.fish.wreck)return;
     saveConsumption(true);
@@ -247,25 +282,26 @@ function setupGame(redraw){
   function menu(){
     const working=game.mode==='fishing';
     confirmReset=false;
-    $('voyageTitle').textContent=working?'Shrimp fishing':'Free cruise';
-    $('instructions').textContent=working?'Sell shrimp at South Quay. Cruise pauses this trip. Closing the game discards unsold shrimp.':
+    $('voyageTitle').textContent=game.passage?'Storm run':working?'Shrimp fishing':'Free cruise';
+    $('instructions').textContent=game.passage?'Bring 28 kg of shrimp back to South Quay before time runs out. Steer around 146° in heavy seas. Slow below 4 kn and moor within 12 m of the pier. Your regular trip is paused.':working?'Sell shrimp at South Quay. Cruise pauses this trip. Closing the game discards unsold shrimp.':
       'Take the boat anywhere, with no fuel costs or damage. Choose Fishing when you’re ready for a working trip.';
     $('graphics').textContent=canvas.dataset.renderer+' · '+canvas.width+' × '+canvas.height;
-    $('restart').textContent=working?'Restart fishing trip':'Restart cruise';
+    $('restart').textContent=game.passage?'Restart storm run':working?'Restart fishing trip':'Restart cruise';
     $('switch').innerHTML=icon('camera')+'Camera<span>'+(view.deck?'Deck':'Chase')+'</span>';
     $('light').innerHTML=icon('clear')+'Lighting<span>'+(view.dusk?'Dusk':'Daylight')+'</span>';
     $('full').innerHTML=icon('expand')+(document.fullscreenElement?'Exit fullscreen':'Fullscreen');
     $('fieldGuide').innerHTML=icon('book')+'Fishing guide<kbd>G</kbd>';
-    $('accounts').hidden=$('toggleHints').hidden=!working;
+    $('fieldGuide').hidden=!!game.passage;
+    $('accounts').hidden=$('toggleHints').hidden=!working||!!game.passage;
     $('accounts').innerHTML=icon('wallet')+'Boat & funds<span>'+money(game.fish.bank.cash)+'</span>';
     $('toggleHints').innerHTML=icon('tips')+'Fishing tips<span>'+(game.guided?'On':'Off')+'</span>';
     const keys=[['W / S','Throttle and reverse'],['A / D','Steer'],['Space','Brake'],['M / H','Chart / mark harbour'],['E','Moor or cast off'],
-      ['T',working?'Set trawl, haul or open office':'Switch to Fishing'],['C / R','Camera / reset view'],['V / L','Weather / lighting'],['B','Sound']];
-    $('controls').innerHTML=keys.map(([key,label])=>'<div class="line">'+label+'<kbd>'+key+'</kbd></div>').join('');
+      ['T',working?'Set trawl, haul or open office':'Switch to Fishing'],['C / R','Camera / reset view'],game.passage?['L','Lighting']:['V / L','Weather / lighting'],['B','Sound']];
+    $('controls').innerHTML=keys.filter(([key])=>!game.passage||key!=='T').map(([key,label])=>'<div class="line">'+label+'<kbd>'+key+'</kbd></div>').join('');
   }
   function dialog(which){
     simulate();
-    if(game.fish.wreck&&which!=='loss')return;
+    if((game.fish.wreck||game.passage?.result)&&which!=='loss')return;
     if(which)saveConsumption(true);
     weatherMenu(false);
     release();
@@ -274,7 +310,7 @@ function setupGame(redraw){
     $('hud').hidden=!!which;
     for(const name of ['chart','pause','guide','market','loss'])$(name+'Panel').hidden=which!==name;
     if(which==='chart'){
-      showBanks=game.mode==='fishing'&&(game.target<0||game.target>=islands.length);
+      showBanks=!game.passage&&game.mode==='fishing'&&(game.target<0||game.target>=islands.length);
       showRoutes();
     }
     if(which==='market')market();
@@ -283,9 +319,22 @@ function setupGame(redraw){
       topics[game.fish.phase==='tow'?1:game.fish.hold?3:0].open=true;
     }
     if(which==='loss'){
-      const w=game.fish.wreck;
-      $('reason').textContent=w.reason;
-      $('lost').textContent='Your crew was rescued. You lost '+weight(w.loss)+' of shrimp. Your balance of '+money(game.fish.bank.cash)+' is safe. A repaired boat awaits at the pier.';
+      const w=game.fish.wreck,run=game.passage;
+      $('returnTrip').hidden=!run;
+      $('rescue').textContent=run?'Try again':'Return to South Quay';
+      $('report').textContent=run?'South Quay · Storm run':'South Quay · Rescue report';
+      if(run){
+        const landed=run.result==='landed';
+        $('reason').textContent=landed?'Safely alongside':w?.reason||'Time’s up';
+        $('lost').textContent=landed?
+          weight(game.fish.hold)+' landed in '+run.finish.toFixed(1)+' seconds with '+game.fish.hull+'% hull remaining.':
+          w?.reason==='Capsized'?'Try a steadier course near 146° and ease back to 8–11 kn in the gusts.':
+          w?'Slow down before the pier. Get within 12 m and moor below 4 kn.':
+          'The landing window closed. Aim for 8–11 kn on the way in and brake near the pier.';
+      }else{
+        $('reason').textContent=w.reason;
+        $('lost').textContent='Your crew was rescued. You lost '+weight(w.loss)+' of shrimp. Your balance of '+money(game.fish.bank.cash)+' is safe. A repaired boat awaits at the pier.';
+      }
     }
     if(which==='pause')menu();
     if(which){
@@ -295,21 +344,29 @@ function setupGame(redraw){
     listen();redraw();
   }
   function weatherMenu(open){
+    if(game.passage||game.fish.wreck)open=false;
     wx.hidden=!open;
     $('weather').setAttribute('aria-expanded',String(open));
-    for(const el of wx.children)el.setAttribute('aria-pressed',String(el.dataset.key===game.weather));
+    if(!open)return;
+    for(const el of wx.querySelectorAll('[data-key]'))el.setAttribute('aria-pressed',String(el.dataset.key===game.weather));
   }
-  for(const key of ['auto',...Object.keys(conditions)]){
+  for(const key of ['auto',...Object.keys(weatherOptions)]){
     const button=document.createElement('button');
     button.className='item';button.dataset.key=key;
-    button.innerHTML=icon(key)+(key==='auto'?'Automatic':conditions[key].name);
+    button.innerHTML=icon(key)+(key==='auto'?'Automatic':weatherOptions[key].name);
     button.onclick=()=>{
       changeWeather(game,key,shot);
       weatherMenu(false);redraw();
-      notify(key==='auto'?'Automatic weather':conditions[key].name,key==='auto'?'Conditions will change as you sail':'Select Automatic to resume the weather cycle',2.6);
+      if(key==='storm')notify('Storm · Wind from 326°',game.mode==='cruise'?'Free cruise · No damage or fuel costs':'Aim for 8–11 kn. Avoid taking waves side-on.');
+      else notify(key==='auto'?'Automatic weather':weatherOptions[key].name,key==='auto'?'Conditions will change as you sail':'Select Automatic to resume the weather cycle',2.6);
     };
     wx.append(button);
   }
+  const launch=document.createElement('button');
+  launch.id='stormRun';launch.className='item';
+  launch.innerHTML=icon('right')+'<span>Storm run<small>Land 28 kg in 100 s<br>Your trip stays safe</small></span>';
+  launch.onclick=stormRun;
+  wx.append(launch);
   function resetCamera(){Object.assign(view,defaults);redraw();}
   function changeCamera(){view.deck=!view.deck;resetCamera();if(view.dialog)dialog('');}
   async function fullscreen(){
@@ -352,8 +409,9 @@ function setupGame(redraw){
     }else game=cruise=newCruise();
     resetView();dialog('');
   }
-  $('rescue').onclick=()=>fresh(true);
+  $('rescue').onclick=()=>game.passage?stormRun():fresh(true);
   $('restart').onclick=()=>{
+    if(game.passage)return stormRun();
     if(!confirmReset){
       confirmReset=true;
       $('restart').textContent=game.fish.hold||game.fish.net?'Discard unsold catch and restart':'Confirm restart';
@@ -392,8 +450,8 @@ function setupGame(redraw){
   addEventListener('keydown',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     const code=e.code;
-    if(game.fish.wreck)return;
-    if(code==='KeyG'&&!e.repeat){dialog(view.dialog==='guide'?'':'guide');return;}
+    if(game.fish.wreck||game.passage?.result)return;
+    if(!game.passage&&code==='KeyG'&&!e.repeat){dialog(view.dialog==='guide'?'':'guide');return;}
     if(code==='Escape'||code==='KeyP'){
       if(e.repeat)return;
       if(!wx.hidden)weatherMenu(false);
@@ -416,7 +474,7 @@ function setupGame(redraw){
       if(code==='KeyC')changeCamera();
       if(code==='KeyR')resetCamera();
       if(code==='KeyF')fullscreen();
-      if(code==='KeyV')weatherMenu(wx.hidden);
+      if(code==='KeyV'&&!game.passage)weatherMenu(wx.hidden);
       if(code==='KeyB')$('audio').click();
     }
   });

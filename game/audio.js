@@ -1,3 +1,5 @@
+import {lightningAt} from './flash.js';
+
 // Circularly overlap the exhaust pulses of a four-cylinder marine diesel.
 // Each cylinder has a slightly different pressure and the shaft speed wanders.
 function dieselLoop(context) {
@@ -88,7 +90,7 @@ function wildlifeSounds(audio, master, air, drops, active) {
 }
 
 export function createAmbience() {
-  let audio, master, motor, winch, wildlife, enabled = false, muteTimer, slap = 0, lastTime = 0;
+  let audio, master, motor, winch, howl, thunder, wildlife, enabled = false, muteTimer, slap = 0, lastTime = 0;
   const channels = [];
   const active = new Set();
 
@@ -140,6 +142,8 @@ export function createAmbience() {
     motor = layer(dieselLoop(audio), 0, 35, 330);
     motor.speed.value = .59;
     winch=layer(noise,.18,465,1310);
+    howl=layer(noise,-.25,335,720);
+    thunder=layer(noise,.21,34,148);
     for (const side of [-1, 1]) {
       channels.push({
         side,
@@ -173,6 +177,14 @@ export function createAmbience() {
     slap = Math.max(ambient.impact || 0, slap * Math.exp(-7 * Math.abs(time - lastTime)));
     lastTime = time;
     const now = audio.currentTime, { sin } = Math;
+    const gale=Math.min(1,Math.max(0,(waves-1.62)/.36));
+    const surge=Math.max(0,(waves-1.98)/.42);
+    howl.level.setTargetAtTime(gale*(.06+.103*surge),now,.28);
+    howl.cutoff.setTargetAtTime(570+320*surge+62*sin(1.6*time),now,.19);
+    // Delay the low rumble in simulation time so it pauses with the trip.
+    const rumble=gale*lightningAt(time-1.8,rain);
+    thunder.level.setTargetAtTime(3.25*rumble,now,rumble>.04?.045:.86);
+    thunder.cutoff.setTargetAtTime(102+630*rumble,now,.14);
     const thrust = Math.min(1, Math.abs(speed) / 12.6);
     const load = Math.pow(thrust,.76);
     const revs = .59 + 1.36 * load + .008 * sin(time*3.17) + .006 * sin(time*5.52);

@@ -18,6 +18,7 @@
       <button id="cruise" aria-pressed="true" title="Cruise freely without costs or damage"><svg viewBox="0 0 24 24"><path d="M2 7q2.5 2.7 5 0t5 0 5 0 5 0M2 12q2.5 2.7 5 0t5 0 5 0 5 0M2 17q2.5 2.7 5 0t5 0 5 0 5 0"/></svg>Cruise</button>
       <button id="fishing" aria-pressed="false" title="Start or resume your fishing trip"><svg viewBox="0 0 24 24"><path d="M7 12c3-6 11-7 15 0-4 7-12 6-15 0ZM7 12l-5-4v8zM16 7.7q-3.5 4.3 0 8.6"/><circle cx="18" cy="11.5" r=".65" fill="currentColor"/></svg>Fishing</button>
     </div>
+    <button id="endRun" hidden>Leave run</button>
     <div id="operations" hidden>
       <div id="mission" hidden>
         <div class="line"><span id="stage"></span><button id="hideHints" aria-label="Hide fishing tips" title="Hide fishing tips"></button></div>
@@ -81,7 +82,7 @@
     <p class="lede">Choose Fishing to take a working boat out from South Quay. Switching to Cruise pauses your trip until you return.</p>
     <details><summary>Look for soft ground</summary><p>Brown shrimp bury themselves in sand and mud. In clear water they often come out to feed after dark. Try <b>L</b> for dusk. Open the chart with <b>M</b> and choose one of six banks. Amber marks above the bottom suggest activity. A quiet strip may give you an empty net. After each sale the tide changes and so do the best spots.</p></details>
     <details><summary>Make a steady tow</summary><p>Try South Bank first. Press <b>T</b> below 6 kn to lower the beam trawl. Its rollers follow the bottom and the mesh tapers into a catch bag. The engine sets a towing speed. Aim for <b>2–3 kn</b> and steer gently. The net samples the seabed 27 m behind you. Check the weight after 30 seconds, then press <b>T</b> again to haul.</p></details>
-    <details><summary>Watch the weather and hull</summary><p>Hard impacts damage the hull. Squalls are most dangerous when waves hit the side, especially with gear out or a heavy catch. When the roll warning appears, haul, slow down and steer towards <b>326° or 146°</b> in this game. A wreck costs the unsold catch. Money from earlier sales stays in your account.</p></details>
+    <details><summary>Watch the weather and hull</summary><p>Hard impacts damage the hull. Squalls are most dangerous when waves hit the side, especially with gear out or a heavy catch. When the roll warning appears, haul, slow down and steer towards <b>326° or 146°</b> in this game. Choose Storm in the weather menu for sustained heavy seas. Gusts push you southeast. Ease off to 8–11 kn and watch your heading. A wreck costs the unsold catch. Money from earlier sales stays in your account.</p></details>
     <details><summary>Land your catch</summary><p>After hauling, <b>H</b> marks the harbour. Use <b>W / S</b> for throttle, <b>A / D</b> to steer and <b>Space</b> to brake. Get within 12 m of the pier below 4 kn. Press <b>E</b> to moor, then <b>T</b> for the harbour office. Sell the shrimp, repair the hull and cast off with <b>E</b>. Reverse with <b>S</b> if you face the quay.</p></details>
     <details><summary>Budget for diesel</summary><p>Start with £50 and 24 L in a 40 L tank. High throttle, trawling and rough seas use more fuel. Stop the engine to save diesel. Moor at South Quay and open the harbour office to buy more for £1.50/L. If you run out at sea, call for a free tow.</p></details>
     <p class="notes">Game conditions, prices and catches are simulated. Read more online at <a target="_blank" rel="noopener noreferrer" href="https://www.marlin.ac.uk/species/detail/2031">MarLIN</a> and <a target="_blank" rel="noopener noreferrer" href="https://www.seafish.org/responsible-sourcing/fishing-gear-database/gear/beam-trawl-shrimp-beam-trawl/">Seafish</a>.</p>
@@ -104,9 +105,10 @@
     <div id="goal"></div>
     <button id="leave" class="secondary">Back to the boat</button>
   </section>
-  <section id="lossPanel" role="dialog" aria-modal="true" aria-label="Rescue" hidden>
-    <p class="kicker">South Quay · Rescue report</p><h2 id="reason"></h2>
+  <section id="lossPanel" role="dialog" aria-modal="true" aria-labelledby="reason" hidden>
+    <p class="kicker" id="report">South Quay · Rescue report</p><h2 id="reason"></h2>
     <p class="lede" id="lost"></p><button id="rescue" class="primary">Return to South Quay</button>
+    <button class="secondary" id="returnTrip" hidden>Return to trip</button>
   </section>
   <section id="pausePanel" role="dialog" aria-modal="true" aria-label="Pause menu" hidden>
     <header><div><p class="kicker">Tidal · Paused</p><h2 id="voyageTitle"></h2></div><button class="round close" aria-label="Close menu"></button></header>

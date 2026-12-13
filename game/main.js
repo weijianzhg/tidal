@@ -59,7 +59,7 @@ function simulate(){
 }
 const shot=params.has('t');
 if(shot) game.time=clamp(Number(params.get('t'))||0,0,36000);
-if(Object.hasOwn(conditions,params.get('weather'))) changeWeather(game,params.get('weather'),true);
+if(Object.hasOwn(weatherOptions,params.get('weather'))) changeWeather(game,params.get('weather'),true);
 if(params.get('camera')==='deck') view.deck=true;
 if(params.has('yaw')) game.yaw=Number(params.get('yaw'))||0;
 const camera={...defaults,follow:game.yaw,roll:0,pitchHull:0,y:0,port:0,starboard:0,dusk:0,winch:0,close:0};
@@ -114,7 +114,7 @@ function cameraFrame(spectrum,N,w,h,dt,initial) {
     eye=mast.map((v,i)=>[x,y,z][i]+v*2.72-aft[i]*2.28);
     pan=yaw+orbit;
     tilt=pitch-0.092+trim*0.8;
-    roll=heel*0.7;
+    roll=reduceMotion.matches?0:heel*0.7;
   } else {
     pan=follow+orbit+.47*close;
     const distance=(17.8+Math.max(0,1.18-w/h)*4.9)/zoom;
@@ -136,7 +136,7 @@ function cameraFrame(spectrum,N,w,h,dt,initial) {
     arm+=(4.68+Math.max(0,1.25-w/h)*2.3-arm)*close;
     const pivot=close*(4.09+1.65*overboard(f));
     eye=[x-sy*pivot-sin(pan)*arm,(wreck?0:y*.68)+2.49-.49*close+arm*(.033-Math.tan(tilt)),z+cy*pivot+cos(pan)*arm];
-    roll=clamp(.20*heel,-.085,.085)*(1-fall);
+    roll=reduceMotion.matches?0:clamp(.20*heel,-.085,.085)*(1-fall);
   }
   const s=sin(pan),c=cos(pan),s2=sin(tilt),c2=cos(tilt),ss=sin(roll),cc=cos(roll);
   const room=view.deck&&!wreck?1/zoom:1+(1-close)*(clamp(13.9/Math.hypot(eye[0]-x,eye[2]-z),1,1.74)-1);
@@ -262,7 +262,8 @@ async function start(){
       if(span>0 && span<1) advanceVoyage(game,helm,span,spectrum);
       else {
         game.time=seconds;
-        game.sky.flash=lightningAt(seconds,game.sky.rain);
+        if(game.weather==='storm')advanceWeather(game,0,true);
+        else game.sky.flash=lightningAt(seconds,game.sky.rain);
       }
       await draw(Math.max(0,span));
     };

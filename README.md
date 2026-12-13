@@ -19,6 +19,18 @@ You start in **Cruise**. Hold **W** for a second, then let go. The boat keeps mo
 
 Explore at your own pace. There’s no fuel bill or boat damage in Cruise. Choose **Fishing** in the top left whenever you’d like a challenge. Switch back and your fishing trip waits for you while the game stays open.
 
+## Bring the boat home in a storm
+
+Press **V** and choose **Storm run**. You have **100 seconds** to get 28 kg of shrimp back to South Quay. Your regular trip pauses while you play. Choose **Leave run** to pick up where you left off.
+
+Hold **W** until you reach 8–11 knots, then let go. Steer towards the gold marker and watch for gusts pushing you southeast. If the boat starts rolling hard, ease off with **S** and bring the heading closer to **146°**. At the pier, slow below 4 knots and press **E** within 12 metres to tie up.
+
+[![A loaded trawler heads for the lights of South Quay as lightning strikes behind the hills.](docs/storm.jpg)](https://github.com/weijianzhg/tidal/releases/download/v1.2.0/Tidal-Storm-Run.mp4)
+
+[Download the 18-second Storm Run video with sound](https://github.com/weijianzhg/tidal/releases/download/v1.2.0/Tidal-Storm-Run.mp4)
+
+Want to practise without the clock? Choose **Storm** in the same menu. Cruise is still free of damage. In Fishing, a heavy catch and a net in the water make it easier to capsize. Press **B** to hear the squalls and thunder.
+
 ## Sell your first catch
 
 1. **Lower the net.** Choose Fishing and press **T** at South Bank. The boat settles into a slow tow.
