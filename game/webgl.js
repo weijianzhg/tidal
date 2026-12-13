@@ -23,9 +23,13 @@ precision highp sampler2DArray;
 precision highp sampler2D;
 layout(std140) uniform Camera {
   vec4 eye, forward, right, up, frame, weather, boat, beam, mast, aft, isle0, isle1, isle2, isle3, isle4;
-  vec4 whale, surfacing, splash, trail[10];
+  vec4 whale, surfacing, splash, trail[10], lamps[8], quay, beacon;
 } u;
 uniform sampler2D atlantic, leeward, cells;
+uniform highp sampler2DShadow shadeMap;
+uniform sampler2D mirrorMap;
+float sampleShade(vec3 p) { return texture(shadeMap,p); }
+vec4 sampleMirror(vec2 screen) { return textureLod(mirrorMap,.5+screen*.5,0.); }
 vec4 foamTexture(vec2 uv, float lod) { return textureLod(cells,uv,lod); }
 vec2 wake(vec2 q) { return vec2(0.0); }
 uniform sampler2DArray offsets, gradients;
@@ -48,12 +52,37 @@ ${functions}
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
     gl.useProgram(p);
-    gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Camera'), 0);
-    ['atlantic', 'leeward', 'offsets', 'gradients', 'cells'].forEach((name, unit) => {
+    const cameraBlock=gl.getUniformBlockIndex(p,'Camera');
+    if(cameraBlock!==gl.INVALID_INDEX)gl.uniformBlockBinding(p,cameraBlock,0);
+    ['atlantic', 'leeward', 'offsets', 'gradients', 'cells','shadeMap','mirrorMap'].forEach((name, unit) => {
       gl.uniform1i(gl.getUniformLocation(p, name), unit);
     });
     return p;
   }
+  const shadow=program(`
+    layout(location=0) in vec3 p;
+    void main(){ gl_Position=vec4(2.*shadowPoint(p)-1.,1.); }`,`
+    void main(){}`);
+  const mirror=program(`
+    layout(location=0) in vec3 p;
+    layout(location=1) in vec3 n;
+    layout(location=2) in vec3 tint;
+    layout(location=3) in vec2 props;
+    out vec3 radiance;
+    out float elevation;
+    void main(){
+      gl_Position=project(p*vec3(1.,-1.,1.));
+      gl_Position.z=2.*gl_Position.z-gl_Position.w;
+      radiance=mirrorTint(p,n,tint,props.x);
+      elevation=p.y;
+    }`,`
+    in vec3 radiance;
+    in float elevation;
+    out vec4 pixel;
+    void main(){
+      if(elevation<0.)discard;
+      pixel=vec4(radiance/(1.+radiance),1.);
+    }`);
   const background = program(`
     void main() {
       vec2 xy = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
@@ -209,6 +238,35 @@ ${functions}
 
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
+  function renderTarget(unit,w,h,depth){
+    const fbo=gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+    gl.activeTexture(gl.TEXTURE0+unit);
+    gl.bindTexture(sky,gl.createTexture());
+    gl.texStorage2D(sky,1,depth?gl.DEPTH_COMPONENT24:gl.RGBA8,w,h);
+    gl.texParameteri(sky,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(sky,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    for(const mode of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(sky,mode,gl.CLAMP_TO_EDGE);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,depth?gl.DEPTH_ATTACHMENT:gl.COLOR_ATTACHMENT0,sky,gl.getParameter(gl.TEXTURE_BINDING_2D),0);
+    if(depth){
+      gl.texParameteri(sky,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);
+      gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
+    }else{
+      gl.bindRenderbuffer(gl.RENDERBUFFER,gl.createRenderbuffer());
+      gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,gl.getParameter(gl.RENDERBUFFER_BINDING));
+    }
+    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Incomplete scenery buffer');
+    return fbo;
+  }
+  const edge=Math.min(3072,limit);
+  const sunBuffer=renderTarget(5,edge,edge,true);
+  gl.viewport(0,0,edge,edge);
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(shadow);objects();
+  gl.drawArrays(gl.TRIANGLES,world.shipCount,world.length/11-world.shipCount);
+  gl.deleteFramebuffer(sunBuffer);
+  const reflections=renderTarget(6,640,384,false);
   let simulatedTime = NaN;
   return function draw(uniforms,fauna,sprayData) {
     if (simulatedTime !== uniforms[3]) {
@@ -221,11 +279,18 @@ ${functions}
       gradientMips(derivatives);
     }
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, uniforms);
+    const ranges=world.visible(uniforms);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,reflections);
+    gl.viewport(0,0,640,384);gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
+    objects();gl.useProgram(mirror);
+    for(const b of ranges)gl.drawArrays(gl.TRIANGLES,b.start,b.count);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     objects();
     gl.useProgram(solid);
-    gl.drawArrays(gl.TRIANGLES,0,world.length/11);
+    gl.drawArrays(gl.TRIANGLES,0,world.shipCount);
+    for(const b of ranges)gl.drawArrays(gl.TRIANGLES,b.start,b.count);
     if(fauna.length){
       animals(fauna);
       gl.drawArrays(gl.TRIANGLES,0,fauna.length/11);

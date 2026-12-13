@@ -1,4 +1,4 @@
-// 11 metre coastal launch. The origin is on the waterline, with the bow at -Z.
+// 11 metre shrimp trawler. The origin is on the waterline, with the bow at -Z.
 function buildShip(mesh) {
   const navy=0x0e3444, dark=0x071d29, rubber=0x182128;
   const orange=0xf14d1a, amber=0xffa12e, ivory=0xfff2d6, white=0xfffcf4;
@@ -237,19 +237,42 @@ function buildShip(mesh) {
       cap(tx,.432,z+.09,.14,.103,.14,navy);
       cap(tx,1.084,z+.09,.14,.103,.14,navy);
     }
-    // Inboard storage benches with teak fronts and piped seat cushions.
-    box(s*1.28,1.104,3.47,.509,.367,2.22,teak,4);
-    box(s*1.275,1.304,3.47,.548,.066,2.28,dark);
-    box(s*1.275,1.394,3.47,.535,.142,2.228,ivory);
-    box(s*1.275,1.456,3.47,.538,.015,2.237,0xb5ada1);
-    for(const z of [2.65,4.29]) box(s*1.021,1.17,z,.04,.06,.19,alloy,1);
+    // The stern gantry carries two winches, travelling blocks and work lamps.
+    const safety=0xe99828;
+    const stern=[s*1.42,1.03,4.73],head=[s*1.33,4.15,5.19];
+    box(1.42*s,1.13,4.72,.37,.37,.46,navy);
+    pipe(stern,head,.097,safety,0,10);
+    pipe([s*1.49,1.07,2.54],head,.069,alloy,1);
+    pipe(head,[s*.79,4.15,5.21],.096,safety,0);
+    pipe([s*1.35,3.48,5.09],[s*.78,4.15,5.2],.056,safety,0);
+    pipe([s*1.32,4.16,5.2],[s*.91,3.47,1.13],.016,rubber,0);
+    for(const z of [3.05,3.74])box(1.18*s,1.234,z,.68,.62,.063,navy);
+    for(const z of [3.19,3.61])pipe([1.18*s,1.39,z-.036],[1.18*s,1.39,z+.036],.37,safety,0,14);
+    pipe([1.18*s,1.39,3.19],[1.18*s,1.39,3.61],.296,0x455258,1,16);
+    for(let i=0;i<8;i++){
+      const z=3.23+i*.047;
+      pipe([1.18*s,1.39,z],[1.18*s,1.39,z+.03],.303,0x97928a,1,14);
+    }
+    pipe([1.18*s,1.68,3.58],[s*1.14,4.24,5.19],.025,rope,4,5);
+    box(s*.97,4.35,5.18,.4,.205,.17,dark);
+    box(s*.97,4.35,5.275,.334,.134,.029,0xffdfa2,3);
+    pipe([s*1.21,4.12,5.19],[s*1.03,4.12,5.19],.18,0x354851,1,10);
+    for(let i=0;i<3;i++){
+      const z=2.01+.28*i;
+      cap(s*1.29,1.18,z,.172,.216,.152,i%2?ivory:orange,0);
+      pipe([s*1.29,1.39,z],[s*1.36,1.73,z],.018,rope,4);
+    }
   }
+  box(0,4.14,5.19,2.91,.155,.18,0xf7ad38);
+  box(0,4.04,5.19,2.78,.061,.24,navy);
+  for(let i=-4;i<=4;i++)box(.24*i,4.15,5.289,.09,.164,.018,dark);
+  pipe([-1.27,1.33,5.28],[1.27,1.33,5.28],.122,chrome,1,12);
   for(const h of [.284,.592]){
-    pipe(edgeAt(15,-1,h),[.733,1.13+h,5.25],h>.4?.027:.017);
-    pipe(edgeAt(15,1,h),[1.345,1.13+h,5.25],h>.4?.027:.017);
+    pipe(edgeAt(15,-1,h),[-1.35,1.13+h,5.25],h>.4 ? .027 : .017);
+    pipe(edgeAt(15,1,h),[1.345,1.13+h,5.25],h>.4 ? .027 : .017);
   }
   for(const h of [.61,.61*.48]) pipe(edgeAt(0,-1,h),edgeAt(0,1,h),h>.4?.027:.017);
-  for(const x of [-.65,.733]) post(x,5.25,1.13,1.722,.023);
+  for(const x of [-1.35,1.35]) post(x,5.25,1.13,1.722,.023);
   // Coaming, engine access hatch, hinges and a neatly coiled mooring warp.
   box(0,.943,3.355,1.367,.049,1.775,alloy,1);
   box(0,.978,3.355,1.298,.04,1.703,oak,4);
@@ -265,6 +288,16 @@ function buildShip(mesh) {
   }
   coil.push([-.986,.969,4.77],[-1.232,1.01,4.806],[-1.586,1.104,4.645],edgeAt(12,-1,.094));
   rail(coil,.02,rope,0,4);
+  // Insulated fish box with a perforated liner under the unloading tackle.
+  box(0,1.127,3.61,1.36,.26,1.47,0x10434b);
+  box(0,1.267,3.61,1.28,.04,1.4,0xadced0);
+  for(const side of sides){
+    box(side*.659,1.404,3.61,.062,.44,1.48,0x168088);
+    box(0,1.404,3.61+side*.704,1.36,.44,.069,0x19676c);
+    box(side*.661,1.625,3.61,.085,.057,1.5,0x37b0ac);
+    box(0,1.625,3.61+side*.717,1.38,.057,.084,0x37b0ac);
+    for(let j=-4;j<=4;j++)box(j*.128,1.455,3.61+side*.742,.086,.128,.019,0x0c3e43);
+  }
 
   // Foredeck hatch and anchor windlass are visible from above the bow.
   box(0,1.198,-3.095,1.18,.16,.974,oak,4);

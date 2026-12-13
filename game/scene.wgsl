@@ -18,11 +18,14 @@ fn sky(ray: vec3f, blur: f32) -> vec3f {
   let s: vec3f = mix(texel, vec3f(0.09,0.305,0.55), smoothstep(0.68,1.12,el));
   // Inverse film shoulder recovers headroom around the sun and bright clouds.
   let luminosity: f32 = dot(s,vec3f(0.42,0.48,0.10));
-  return weatherSky(ray,s*s*(0.735 + 1.68*pow(luminosity,6.0)),blur);
+  let clear: vec3f = s*s*(0.735 + 1.68*pow(luminosity,6.0));
+  let sunset: f32 = pow(max(0.0,dot(ray,vec3f(.23641,.0249,-.97134))),60.0);
+  let twilight: vec3f = clear*duskScale()+vec3f(.132,.033,.014)*u.frame.w*exp(-el*10.0)+u.frame.w*sunset*clear*vec3f(.42,.082,.001);
+  return weatherSky(ray,twilight,blur);
 }
 
 fn sunStrength() -> f32 {
-  return (1.0-smoothstep(0.0,0.95,u.weather.x))*(1.0-u.weather.y);
+  return (1.0-smoothstep(0.0,0.95,u.weather.x))*(1.0-u.weather.y)*(1.0-.994*u.frame.w);
 }
 
 fn viewRay(screen: vec2f) -> vec3f {
@@ -42,11 +45,56 @@ fn sunDirection() -> vec3f {
   return vec3f(0.23641,0.0249,-0.97134);
 }
 
+// Closest approach between a camera ray and the twin beams. Fade the shaft
+// at the first visible surface, so foreground rocks and houses occlude it.
+fn beaconGlow(ray: vec3f, limit: f32) -> vec3f {
+  let base: vec3f = u.beacon.xyz-u.eye.xyz;
+  if(dot(base,base)>170000.0 || ray.y < -.05){return vec3f(0.0);}
+  let a: f32 = u.eye.w*.76;
+  let axis: vec3f = vec3f(sin(a),0.0,cos(a));
+  let dr: f32 = dot(ray,axis);
+  let t: f32 = clamp((dot(base,ray)-dot(base,axis)*dr)/max(.0001,1.0-dr*dr),0.0,limit);
+  let q: vec3f = ray*t-base;
+  let axial: f32 = dot(q,axis);
+  let spread: f32 = 1.15+.053*abs(axial);
+  let perp: vec3f = q-axis*axial;
+  let cone: f32 = exp(-dot(perp,perp)/(spread*spread));
+  let glow: f32 = cone*exp(-abs(axial)*.023)*(1.0-airOpacity(t));
+  return vec3f(1.,.70,.32)*glow*(.035+.21*u.frame.w+.36*u.weather.y);
+}
 fn skyColor(screen: vec2f) -> vec3f {
   let ray: vec3f = viewRay(screen);
   let sun: f32 = length(ray-sunDirection());
   let radiance: vec3f = sky(ray, 0.0) + sunStrength()*vec3f(1.0,0.61,0.23) * (0.27 * exp(-sun*17.0) + 1.6*exp(-sun*66.0)+8.0*(1.0-smoothstep(0.009,0.014,sun)));
-  return develop(radiance,screen);
+  return develop(radiance+beaconGlow(ray,460.0),screen);
+}
+
+// Project static scenery onto a plane perpendicular to the midday shadow
+// rays. The bake is shared by buildings, foliage, the launch and the sea.
+fn shadowPoint(p: vec3f) -> vec3f {
+  let q: vec2f = p.xz - p.y*vec2f(0.694915,-1.38983);
+  return vec3f(q/1024.0+vec2f(.5,.47),(160.0-p.y)/180.0);
+}
+fn sunlight(p: vec3f) -> f32 {
+  let q: vec3f = shadowPoint(p);
+  if(min(q.x,q.y)<.002 || max(q.x,q.y)>.998){return 1.0;}
+  return sampleShade(q-vec3f(0.0,0.0,.00165));
+}
+fn lensGain(v: vec3f) -> f32 {
+  let a: f32 = u.eye.w*.76;
+  let beam: f32 = abs(dot(normalize(v.xz),vec2f(sin(a),cos(a))));
+  return .53+11.0*pow(beam,94.0);
+}
+fn mirrorTint(p: vec3f,n: vec3f,tint: vec3f,kind: f32) -> vec3f {
+  let strength: f32 = abs(dot(n,vec3f(.377,.541,-.748)));
+  var c: vec3f = tint*tint*(vec3f(.25,.33,.39)*duskScale()+vec3f(.89,.61,.36)*strength*sunStrength());
+  if(kind>2.5 && kind<3.5){c=tint*tint*5.2;}
+  if(kind>11.5 && kind<12.5){c=tint*tint*3.5*lensGain(u.eye.xyz-p);}
+  return c;
+}
+fn harbourWave(q: vec2f) -> f32 {
+  let r: f32 = length((q-u.quay.xy)*vec2f(.67,1.0));
+  return .28+.72*smoothstep(0.0,86.0,r);
 }
 
 // A polar, exponentially spaced grid keeps vertices dense near the observer.
@@ -84,7 +132,7 @@ fn wavePosition(q: vec2f) -> vec3f {
   let d: vec3f = longWave * (1.0 - smoothstep(260.0,1500.0,r))
               + waves * (1.0 - smoothstep(35.0,145.0,r))
               + chop * (1.0 - smoothstep(5.0,29.0,r));
-  var p: vec3f = vec3f(q.x,0.0,q.y) + d * u.up.w;
+  var p: vec3f = vec3f(q.x,0.0,q.y) + d * u.up.w * harbourWave(q);
   let rel: vec3f = p-u.boat.xyz;
   if(dot(rel,rel)<96.0){
     let side: f32 = dot(rel,u.beam.xyz);
@@ -93,7 +141,7 @@ fn wavePosition(q: vec2f) -> vec3f {
     let localY: f32 = dot(rel,u.mast.xyz);
     let bow: f32 = shoulder(side,aft).x;
     // Keep heavy crests outside the gunwales even when pitching into a wave.
-    p.y += mix(clamp(localY+bow,-0.51,0.53)-localY,bow,smoothstep(-0.27,0.48,gap));
+    p.y += mix(clamp(localY+bow,-0.51,0.53)-localY,bow,smoothstep(-0.27,0.48,gap))*smoothstep(.53,.87,u.mast.y);
   }
   if(u.splash.z>0.0 && u.surfacing.y>0.0 && u.surfacing.y<5.0){
     let ring: f32 = length(p.xz-u.splash.xy)-1.6-2.9*u.surfacing.y;
@@ -112,7 +160,7 @@ fn project(p: vec3f) -> vec4f {
 // block both the low sun and patches of sky reflected in the troughs.
 fn heightAt(q: vec2f) -> f32 {
   let center: vec2f = vec2f(0.5*u.frame.z);
-  return (disp(q/240.0 + center,0,0.0).y + disp(q/48.0 + center,1,0.0).y)*u.up.w;
+  return (disp(q/240.0 + center,0,0.0).y + disp(q/48.0 + center,1,0.0).y)*u.up.w*harbourWave(q);
 }
 
 // Simplified reflected silhouette of nearby headlands and dark shallows.
@@ -156,7 +204,7 @@ fn waterColor(q: vec2f, p: vec3f, screen: vec2f) -> vec3f {
   let V: vec3f = normalize(u.eye.xyz - p);
   let L: vec3f = sunDirection();
   let dist: f32 = length(u.eye.xyz - p);
-  let amp: f32 = u.up.w;
+  let amp: f32 = u.up.w*harbourWave(q);
   let t: f32 = u.eye.w;
   let halfTexel: vec2f = vec2f(0.5 * u.frame.z);
   let footprint: f32 = max(0.0001, dist * u.forward.w * 2.0 / u.frame.y);
@@ -193,21 +241,33 @@ fn waterColor(q: vec2f, p: vec3f, screen: vec2f) -> vec3f {
   let F: f32 = 0.0204 + 0.9796 * pow(1.0 - min(1.0,nv),5.0);
   let reflected: vec3f = sky(normalize(vec3f(R.x,max(0.04,R.y),R.z)),clamp(2.3+0.48*level,1.7,3.95));
   let bounce: vec3f = vec3f(0.012,0.046,0.086) * (0.9+0.33*p.y);
-  let nearby: vec2f = max(max(shore(p.xz,R,u.isle0),shore(p.xz,R,u.isle1)),max(shore(p.xz,R,u.isle2),max(shore(p.xz,R,u.isle3),shore(p.xz,R,u.isle4))));
-  let environment: vec3f = mix(bounce,reflected * vec3f(0.94,1.0,1.08),horizon*0.83*(1.0-nearby.x));
+  var nearby: vec2f = max(max(shore(p.xz,R,u.isle0),shore(p.xz,R,u.isle1)),max(shore(p.xz,R,u.isle2),max(shore(p.xz,R,u.isle3),shore(p.xz,R,u.isle4))));
+  let coastX: f32 = p.x-u.quay.x;
+  let shoreZ: f32 = u.quay.y-smoothstep(84.0,199.0,abs(coastX))*(39.0+16.0*sin(.029*coastX)+9.0*sin(.07*coastX)+3.0*cos(.19*coastX));
+  nearby.y=max(nearby.y,1.0-smoothstep(0.0,17.0,shoreZ-p.z));
+  // The mirror pass contains land only. Distort its projection with the
+  // evolving wave slopes, preserving the air and water through gaps.
+  let plane: vec4f = project(vec3f(p.x,0.0,p.z));
+  let warp: vec2f = vec2f(dot(N.xz,u.right.xz),dot(N.xz,u.forward.xz));
+  let uv: vec2f = plane.xy/max(.1,plane.w)+warp*vec2f(.24,.97);
+  let mirror: vec4f = sampleMirror(uv);
+  let coverage: f32 = mirror.w*(1.0-smoothstep(.95,1.0,max(abs(uv.x),abs(uv.y))));
+  let bank: vec3f = mirror.rgb/max(vec3f(.08),vec3f(1.0)-mirror.rgb);
+  let environment: vec3f = mix(mix(bounce*duskScale(),reflected * vec3f(0.94,1.0,1.08),horizon*.83*(1.0-.5*nearby.x)),bank*.89,coverage*.92);
 
   // Wavelength-dependent absorption and light transmitted through thin crests.
   let upwelling: f32 = (0.17 + 0.83*smoothstep(-0.28,0.66,p.y))*(0.48+0.52*specShadow);
   let edge: f32 = pow(front,5.0) * upwelling * (1.0 - smoothstep(0.27,1.04,compression));
   let body: vec3f = vec3f(0.0010,0.036,0.052) * (0.13 + 0.77 * upwelling + 0.8 * light)
                     + vec3f(0.008,0.159,0.135) * edge;
-  var color: vec3f = mix(body,environment,F);
+  var color: vec3f = mix(body*duskScale(),environment,F);
 
   // The finite solar disk is broadened by subpixel waves toward the horizon.
   let delta: vec3f = R - L;
   let sigma: f32 = 0.018 + 0.029 * smoothstep(-2.0,2.0,level) + 0.05 * smoothstep(1.0,5.0,level);
   let glitter: f32 = exp(-0.5*dot(delta,delta)/(sigma*sigma)) * 0.0138/(sigma*sigma);
-  let sunColor: vec3f = vec3f(1.0,0.57,0.19)*sunStrength()*(1.0-nearby.x);
+  let direct: f32 = sunlight(p);
+  let sunColor: vec3f = vec3f(1.0,0.57,0.19)*sunStrength()*(1.0-nearby.x)*direct;
   let visibility: f32 = smoothstep(-0.05,0.08,dot(N,L)) * smoothstep(0.001,0.06,nv);
   color += sunColor * visibility * glitter * ((0.39 + 1.58*F)*specShadow);
   color += sunColor * (0.047 * pow(front,39.0) * (0.25+F) * upwelling);
@@ -226,7 +286,10 @@ fn waterColor(q: vec2f, p: vec3f, screen: vec2f) -> vec3f {
   let lace: f32 = (0.56*cell.g + 0.44*cell.b) * smoothstep(0.07,0.6,history.y + 0.44*(cell.r-0.5));
   let froth: vec3f = vec3f(0.46,0.57,0.65) + vec3f(1.0,0.79,0.51) * (light+0.29*specShadow);
   var foam: f32 = bubbles*(0.34 + 0.29*cell.g + cell.b*0.70)+lace*0.40;
-  color = mix(color,vec3f(0.012,0.138,0.144),nearby.y*0.41);
+  color = mix(color,vec3f(0.012,0.138,0.144)*duskScale(),nearby.y*0.41);
+  let timber: f32 = max(abs(coastX)-u.quay.z,u.quay.y-u.quay.w-p.z);
+  let occlusion: f32 = smoothstep(-1.4,1.3,min(timber,shoreZ-p.z));
+  color *= (.32+.68*occlusion)*(.72+.28*direct);
   foam += nearby.y*nearby.y*0.64*cell.g*(0.25+frothNoise.r);
   let rough: f32 = frothNoise.r*0.55+cell.r*0.25+0.24*cell.g;
   var aeration: f32 = 0.0;
@@ -236,7 +299,7 @@ fn waterColor(q: vec2f, p: vec3f, screen: vec2f) -> vec3f {
     let silhouette: vec2f = vec2f(dot(R,u.beam.xyz),dot(R,u.aft.xyz));
     let hit: vec2f = vec2f(side,aft) + silhouette*(0.76/max(R.y,0.13));
     let hull: f32 = 1.0-smoothstep(-0.1,0.44,launchGap(hit.x,hit.y));
-    color = mix(color,vec3f(0.005,0.026,0.041),hull*0.92);
+    color = mix(color,vec3f(0.005,0.026,0.041)*duskScale(),hull*0.92);
     color *= 0.30+0.70*smoothstep(-0.07,1.08,gap);
     let speed: f32 = smoothstep(0.0,10.0,abs(u.boat.w));
     let contact: f32 = 1.0-smoothstep(0.03,0.40+0.31*speed,gap+(rough-0.41)*0.39);
@@ -270,12 +333,12 @@ fn waterColor(q: vec2f, p: vec3f, screen: vec2f) -> vec3f {
     aeration = max(aeration,max(u.splash.z*crown,u.splash.w*splash*0.79));
   }
   aeration = clamp(aeration,0.0,1.0);
-  color = mix(color,vec3f(0.045,0.29,0.32),0.56*aeration);
+  color = mix(color,vec3f(0.045,0.29,0.32)*duskScale(),0.56*aeration);
   foam += aeration*(0.11+smoothstep(0.19,0.73,rough)*1.24+cell.b*0.34);
-  color = mix(color,froth*(1.0-0.38*u.weather.x)+lightningSurface(N,V,1.0),clamp(foam,0.0,0.98));
+  color = mix(color,froth*(1.0-0.38*u.weather.x)*duskScale()+lightningSurface(N,V,1.0),clamp(foam,0.0,0.98));
   let haze: f32 = 1.0-exp(-dist*0.0017);
   let air: vec3f = mix(vec3f(0.26,0.34,0.43),vec3f(1.02,0.63,0.30),pow(front,16.0));
   let mist: vec3f = mistColor(-V);
-  let scattered: vec3f = mix(air,mist,max(u.weather.x,u.weather.y));
+  let scattered: vec3f = mix(air*duskScale(),mist,max(u.weather.x,u.weather.y));
   return develop(mix(mix(color,scattered,haze),mist,airOpacity(dist)),screen);
 }

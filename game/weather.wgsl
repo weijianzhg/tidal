@@ -1,3 +1,6 @@
+fn duskScale() -> vec3f {
+  return mix(vec3f(1.0),vec3f(.062,.107,.21),u.frame.w);
+}
 // The same cloud bank lights the air, islands, boat and sea. The bearing
 // advances between intervals, when the flash envelope in flash.js is zero.
 fn lightningDir() -> vec3f {
@@ -36,7 +39,7 @@ fn mistColor(ray: vec3f) -> vec3f {
     let halo: f32 = pow(max(0.0,dot(ray,lightningDir())),7.0);
     flash = vec3f(0.64,0.78,1.0)*u.weather.w*(0.044+0.25*halo);
   }
-  return mix(salt,squall,u.weather.z) + flash;
+  return mix(salt,squall,u.weather.z)*duskScale() + flash;
 }
 
 fn airOpacity(dist: f32) -> f32 {
@@ -85,6 +88,6 @@ fn weatherSky(ray: vec3f, clear: vec3f, blur: f32) -> vec3f {
   let skyline: f32 = exp(-y*(8.0-4.8*fog));
   let cover: f32 = smoothstep(0.0,1.0,clouds+(density-0.5)*clouds*(1.0-clouds)*2.85);
   let deck: vec3f = mix(underside+flash,mist,skyline);
-  let daylight: vec3f = mix(clear,deck,cover);
+  let daylight: vec3f = mix(clear,deck*duskScale(),cover);
   return mix(daylight,mist,fog*(0.47+0.53*skyline));
 }

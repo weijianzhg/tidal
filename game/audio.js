@@ -88,7 +88,7 @@ function wildlifeSounds(audio, master, air, drops, active) {
 }
 
 export function createAmbience() {
-  let audio, master, motor, wildlife, enabled = false, muteTimer, slap = 0, lastTime = 0;
+  let audio, master, motor, winch, wildlife, enabled = false, muteTimer, slap = 0, lastTime = 0;
   const channels = [];
   const active = new Set();
 
@@ -139,6 +139,7 @@ export function createAmbience() {
     wildlife = wildlifeSounds(audio, master, air, drops, active);
     motor = layer(dieselLoop(audio), 0, 35, 330);
     motor.speed.value = .59;
+    winch=layer(noise,.18,465,1310);
     for (const side of [-1, 1]) {
       channels.push({
         side,
@@ -176,8 +177,10 @@ export function createAmbience() {
     const load = Math.pow(thrust,.76);
     const revs = .59 + 1.36 * load + .008 * sin(time*3.17) + .006 * sin(time*5.52);
     motor.speed.setTargetAtTime(revs, now, .16);
-    motor.level.setTargetAtTime(.047 + .089 * load, now, .12);
+    motor.level.setTargetAtTime(ambient.engineOff ? 0 : .047 + .089 * load, now, .12);
     motor.cutoff.setTargetAtTime(330 + 440 * load, now, .21);
+    winch.level.setTargetAtTime(ambient.trawl?.active ? .057+.016*sin(time*27) : 0,now,.15);
+    winch.cutoff.setTargetAtTime(1100+335*sin(time*4.1),now,.06);
     for (const { side, deep, wash, foam, patter, churn } of channels) {
       const t = time + side * .57;
       const rise = .5 + .27 * sin(.89*t) + .14 * sin(1.42*t) + .09 * sin(2.09*t);

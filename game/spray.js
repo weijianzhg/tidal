@@ -1,7 +1,9 @@
+import {sprayCapacity} from './mesh.js';
+
 // Short-lived particles are launched in world space. The bow can heave,
 // change speed or turn independently while droplets are still in flight.
 export function createSpray(){
-  const data=new Float32Array(3072*6);
+  const data=new Float32Array(sprayCapacity);
   const pending=[];
   let index=0,previous=-1,serial=0;
   const random=i=>{
@@ -129,6 +131,16 @@ export function createSpray(){
     index=0;
     hull(s,frame);
     wildlife(s,frame,event);
+    const gear=event.trawl;
+    if(gear?.drain){
+      for(let i=0;i<92;i++){
+        const age=(s.time*1.52+random(i*7))%1;
+        const p=i%3?gear.bag:gear.core;
+        const x=p[0]+(random(i*7+2)-.5)*.67,z=p[2]+(random(i*7+3)-.5)*.7;
+        const y=p[1]-2.2*age*age;
+        if(y>0)drop(x,y,z,.017,.025+.072*age,.54*(1-age));
+      }
+    }
     return data.subarray(0,index);
   };
 }

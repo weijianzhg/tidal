@@ -17,7 +17,10 @@ struct Camera {
   whale: vec4f,
   surfacing: vec4f,
   splash: vec4f,
-  trail: array<vec4f,10>
+  trail: array<vec4f,10>,
+  lamps: array<vec4f,8>,
+  quay: vec4f,
+  beacon: vec4f
 }
 @group(0) @binding(0) var<uniform> u: Camera;
 @group(0) @binding(1) var atlantic: texture_2d<f32>;
@@ -26,6 +29,31 @@ struct Camera {
 @group(0) @binding(4) var water: texture_2d_array<f32>;
 @group(0) @binding(5) var slopes: texture_2d_array<f32>;
 @group(0) @binding(6) var wrapSampler: sampler;
+@group(0) @binding(10) var shadeMap: texture_depth_2d;
+@group(0) @binding(11) var shadeSampler: sampler_comparison;
+@group(0) @binding(12) var mirrorMap: texture_2d<f32>;
+fn sampleShade(p: vec3f) -> f32 {
+  return textureSampleCompareLevel(shadeMap,shadeSampler,p.xy,p.z);
+}
+fn sampleMirror(screen: vec2f) -> vec4f {
+  return textureSampleLevel(mirrorMap,clampSampler,vec2f(.5)+screen*vec2f(.5,-.5),0.);
+}
+@vertex fn shadowVert(@location(0) p: vec3f) -> @builtin(position) vec4f {
+  let q = shadowPoint(p);
+  return vec4f((q.xy-.5)*vec2f(2.,-2.),q.z,1.);
+}
+struct MirrorSample {
+  @builtin(position) clip: vec4f,
+  @location(0) linear: vec3f,
+  @location(1) elevation: f32
+}
+@vertex fn mirrorVert(@location(0) p: vec3f,@location(1) n: vec3f,@location(2) tint: vec3f,@location(3) props: vec2f) -> MirrorSample {
+  return MirrorSample(project(p*vec3f(1.,-1.,1.)),mirrorTint(p,n,tint,props.x),p.y);
+}
+@fragment fn mirrorFrag(f: MirrorSample) -> @location(0) vec4f {
+  if(f.elevation<0.0){discard;}
+  return vec4f(f.linear/(1.+f.linear),1.);
+}
 
 fn frontSky(uv: vec2f, lod: f32) -> vec3f {
   return textureSampleLevel(atlantic,clampSampler,uv,lod).xyz;

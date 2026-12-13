@@ -1,6 +1,7 @@
 import {islands,toCoast} from './voyage.js';
 import {drawGulls} from './gulls.js';
 import {drawWhale} from './whale.js';
+import {landingGap} from './harbour.js';
 
 const easeAt=(a,b,x)=>{
   if(x<=a) return 0;
@@ -36,7 +37,7 @@ export function whaleCrossing(s,seed,narrow=0){
     let clear=true;
     for(let i=0;i<=12;i++){
       const p=course(path,i);
-      if(islands.some(land=>toCoast(p,land)<12)) {clear=false;break;}
+      if(landingGap(p.x,p.z)<14 || islands.some(land=>toCoast(p,land)<12)) {clear=false;break;}
     }
     if(clear) return path;
   }
