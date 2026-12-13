@@ -2,20 +2,46 @@ const params=new URLSearchParams(location.search);
 let canvas=document.querySelector('#ocean');
 const status=document.querySelector('#status');
 const defaults={orbit:0.17,pitch:-0.127,zoom:1};
-const ledgerKey='tidal.south-quay.sales.v1';
+const ledgerKey='tidal.south-quay.account.v2';
 function readLedger(){
-  try{return account(JSON.parse(localStorage.getItem(ledgerKey)))}catch{return account()}
+  try{
+    const saved=localStorage.getItem(ledgerKey);
+    if(saved)return account(JSON.parse(saved));
+    return migrateSales(JSON.parse(localStorage.getItem('tidal.south-quay.sales.v1')));
+  }catch{return account()}
+}
+// Keep the idle mode frozen, including its position, weather and gear.
+// Money and fuel belong only to the working boat.
+let cruise=newCruise(),fishingTrip=null,game=cruise;
+let lastBank=readLedger(),storageOK=true;
+function syncLedger(){
+  if(!fishingTrip||!storageOK)return;
+  const latest=readLedger(),bank=fishingTrip.fish.bank;
+  const used=Math.max(0,lastBank.fuel-bank.fuel);
+  Object.assign(bank,latest,{fuel:Math.max(0,latest.fuel-used)});
+  lastBank=latest;
 }
 function saveLedger(){
-  try{localStorage.setItem(ledgerKey,JSON.stringify(game.fish.bank));return true}catch{return false}
+  if(!fishingTrip)return true;
+  lastBank=account(fishingTrip.fish.bank);
+  try{localStorage.setItem(ledgerKey,JSON.stringify(lastBank));storageOK=true}
+  catch{storageOK=false}
+  return storageOK;
 }
-const game=newTrip(readLedger());
-function syncLedger(){
-  // Another game window may have sold a catch since this voyage started.
-  const latest=readLedger();
-  if(latest.cash>game.fish.bank.cash)game.fish.bank=latest;
+function saveConsumption(force=false){
+  if(!fishingTrip)return;
+  const left=fishingTrip.fish.bank.fuel;
+  if(left===lastBank.fuel||(!force&&left>0&&lastBank.fuel-left<.12))return;
+  syncLedger();saveLedger();
 }
-addEventListener('storage',e=>{if(e.key===ledgerKey)syncLedger()});
+addEventListener('pagehide',()=>saveConsumption(true));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveConsumption(true)});
+addEventListener('storage',e=>{
+  if(e.key!==ledgerKey)return;
+  syncLedger();
+  if(game===fishingTrip&&view.dialog==='market')refreshMarket();
+});
+let refreshMarket=()=>{};
 const helm={up:false,down:false,left:false,right:false,stop:false};
 const view={...defaults,deck:false,dialog:'',sound:false,dusk:false};
 const audio=createAmbience();
@@ -25,7 +51,10 @@ let clock=0,seaSpectrum;
 function simulate(){
   const now=performance.now();
   game.fish.dusk=view.dusk;
-  if(clock && !document.hidden && !view.dialog && !shot) advanceVoyage(game,helm,clamp((now-clock)*0.001,0,0.32),seaSpectrum);
+  if(clock && !document.hidden && !view.dialog && !shot){
+    advanceVoyage(game,helm,clamp((now-clock)*0.001,0,0.32),seaSpectrum);
+    if(game===fishingTrip)saveConsumption();
+  }
   clock=now;
 }
 const shot=params.has('t');
@@ -195,6 +224,7 @@ async function start(){
     const ambient=animate(game,wildlife,frameData,spectrum);
     mooringLines(game,wildlife,frameData);
     ambient.trawl=drawTrawl(game,wildlife,frameData);
+    ambient.engineOff=!!game.mooring||!!game.fish.wreck||!game.fish.bank.fuel;
     if(used>vertices.length)throw Error('Animated mesh buffer exceeded');
     ambient.impact=Math.max(frameData[35],frameData[39]);
     const drops=spray(game,frameData,ambient);

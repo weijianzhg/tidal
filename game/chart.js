@@ -33,13 +33,6 @@ function makeChart(canvas,large=false){
   for(let i=1;i<=2;i++){
     g.setLineDash([3,4]);circle(g,c,c,i*edge/3,'#a1ded631',0.65);g.setLineDash([]);
   }
-  for(const bank of grounds){
-    const x=xOf(bank.x),z=zOf(bank.z);
-    g.beginPath();g.ellipse(x,z,bank.rx*factor,bank.rz*factor,0,0,Math.PI*2);
-    g.fillStyle='#62e5cf35';g.fill();
-    g.strokeStyle='#8cedd99a';g.lineWidth=large?1.35:.85;
-    g.setLineDash(large?[4,3]:[2,2]);g.stroke();g.setLineDash([]);
-  }
   for(const isle of islands){
     const x=xOf(isle.x), y=zOf(isle.z);
     for(const [expand,tint,stroke] of [[34,'#26667247','#4e9caa49'],[17,'#36748460','#69b7b677'],[6,'#58a7a398','#7bbab699'],[0,'#99b294','#e1d9aa'],[-11,'#667f72','#aac4a379'],[-21,'#456959','#93b19f60']]){
@@ -79,10 +72,18 @@ function makeChart(canvas,large=false){
   }
   const ctx=canvas.getContext('2d');
   ctx.scale(px,px);
-  function draw(s){
+  let banksVisible=false;
+  function draw(s,banks=s.mode==='fishing'){
+    banksVisible=banks;
     const x=xOf(s.x),y=zOf(s.z);
     ctx.clearRect(0,0,side,side);
     ctx.drawImage(land,0,0,side,side);
+    if(banks)for(const bank of grounds){
+      ctx.beginPath();ctx.ellipse(xOf(bank.x),zOf(bank.z),bank.rx*factor,bank.rz*factor,0,0,Math.PI*2);
+      ctx.fillStyle='#62e5cf35';ctx.fill();
+      ctx.strokeStyle='#8cedd99a';ctx.lineWidth=large?1.35:.85;
+      ctx.setLineDash(large?[4,3]:[2,2]);ctx.stroke();ctx.setLineDash([]);
+    }
     const next=destinations[s.target];
     if(next){
       ctx.setLineDash(large?[4,4]:[2.5,2.8]);
@@ -92,6 +93,7 @@ function makeChart(canvas,large=false){
     destinations.forEach((isle,i)=>{
       const a=xOf(isle.x),b=zOf(isle.z),selected=i===s.target,visited=s.visited.has(i);
       if(isle.kind==='ground'){
+        if(!banks)return;
         const ink=selected?gold:aqua;
         circle(ctx,a,b,large?10:3,'#102a32');
         circle(ctx,a,b,large?10:3,ink,selected?2:1);
@@ -147,7 +149,7 @@ function makeChart(canvas,large=false){
     const rect=canvas.getBoundingClientRect();
     const x=(event.clientX-rect.left)*side/rect.width, y=(event.clientY-rect.top)*side/rect.height;
     return destinations.findIndex(isle=>isle.kind==='ground'?
-      ((xOf(isle.x)-x)/(factor*isle.rx))**2+((zOf(isle.z)-y)/(factor*isle.rz))**2<=1.12:
+      banksVisible&&((xOf(isle.x)-x)/(factor*isle.rx))**2+((zOf(isle.z)-y)/(factor*isle.rz))**2<=1.12:
       Math.hypot(xOf(isle.x)-x,zOf(isle.z)-y)<=Math.max(22,(isle.radius||0)*factor+5));
   }
   return {draw,pick};

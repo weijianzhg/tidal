@@ -1,7 +1,7 @@
 import {shoreRadius} from './islands.js';
 import {lightningAt} from './flash.js';
 import {harbour,clearMainland,haulAlongside} from './harbour.js';
-import {fishery,fishStep,groundImpact,grounds,chartSea} from './fishery.js';
+import {fishery,fishStep,burnDiesel,groundImpact,grounds,chartSea} from './fishery.js';
 
 // World units are metres and seconds. North is -Z, angles clockwise from north.
 export const islands = [
@@ -42,9 +42,13 @@ export function newVoyage(fromQuay=false) {
 }
 export function newTrip(bank,seed){
   const s=newVoyage();
-  Object.assign(s,{x:harbour.x,z:220,yaw:0,target:islands.length+1,fish:fishery(seed,bank)});
+  Object.assign(s,{mode:'fishing',guided:true,x:harbour.x,z:220,yaw:0,target:islands.length+1,fish:fishery(seed,bank)});
   fishStep(s,0,islands);
   return s;
+}
+export function newCruise(){
+  const s=newTrip();
+  return Object.assign(s,{mode:'cruise',guided:false,target:-1});
 }
 export function condition(state){
   return state.weather==='auto'?weatherCycle[state.cycle]:state.weather;
@@ -86,7 +90,7 @@ function markArrival(s,i){
   if(s.target===i){
     const next=islands.map((isle,j)=>({j,d:distanceTo(s,isle)}))
       .filter(n=>!s.visited.has(n.j)).sort((a,b)=>a.d-b.d)[0];
-    s.target=next?next.j:-1;
+    s.target=!s.mode&&next?next.j:-1;
   }
   if(fresh && s.visited.size===islands.length) {
     s.completed=true;
@@ -129,6 +133,7 @@ export function advanceVoyage(s, input, seconds, spectrum){
     }
     const towing=s.fish&&s.fish.phase!=='stowed';
     if(towing)s.throttle=['haul','empty'].includes(s.fish.phase)?0:clamp(s.throttle,0,1);
+    burnDiesel(s,dt);
     const power=s.fish?.hull<55 ? .51+s.fish.hull*.0089 : 1;
     const topSpeed=towing?2.38:(12.6-2.7*s.sky.rain)*power;
     const goal=s.throttle*topSpeed;
@@ -138,10 +143,11 @@ export function advanceVoyage(s, input, seconds, spectrum){
     const rudder=Number(input.right)-Number(input.left);
     s.rudder+=(rudder-s.rudder)*(1-Math.exp(-dt*6.2));
     const agility=0.33+0.24*Math.min(1,Math.abs(s.speed)/4)-0.12*Math.max(0,(s.speed-5)/7.6);
-    s.turn=s.rudder*agility*(towing ? .58 : 1);
+    s.turn=s.rudder*agility*(towing ? .58 : 1)*(s.mode==='fishing'&&!s.fish.bank.fuel?Math.min(1,Math.abs(s.speed)):1);
     s.yaw+=s.turn*dt;
     s.x+=Math.sin(s.yaw)*s.speed*dt;
     s.z-=Math.cos(s.yaw)*s.speed*dt;
+    if(s.departing&&(distanceTo(s,harbour)>48||Math.cos(s.yaw)*s.speed<-.1))s.departing=false;
     let contact=clearMainland(s);
     for(let i=0;i<islands.length;i++){
       const isle=islands[i], d=distanceTo(s,isle);

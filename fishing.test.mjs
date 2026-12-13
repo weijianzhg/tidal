@@ -42,12 +42,13 @@ test('from South Bank to a paid landing using the helm, brake and lines',()=>{
   toggleMooring(s);
   assert.equal(sellCatch(s),null);
   step(s,5);
-  const previous=f.pockets;
+  const previous=f.pockets,opening=f.bank.cash;
   const sale=sellCatch(s);
   assert.notDeepEqual(previous,f.pockets);
   const next=f.pockets;
   assert.equal(sale.paid,estimate);
-  assert.equal(f.bank.cash,estimate);
+  assert.equal(f.bank.cash,opening+estimate);
+  assert.equal(f.bank.sales,estimate);
   assert.equal(f.bank.tenths,Math.round(sale.kg*10));
   assert.equal(sellCatch(s),null);
   assert.equal(f.pockets,next);
@@ -115,7 +116,7 @@ test('guard the pier, limit setting speed and haul automatically on a full hold'
 });
 
 test('sales round to pennies and the first goal and earnings survive a fresh trip',()=>{
-  const s=newTrip({cash:firstGoal-1},1);
+  const s=newTrip({sales:firstGoal-1},1);
   s.fish.hold=2.3;s.fish.rate=545;
   alongside(s);
   assert.equal(catchValue(s.fish),1254);

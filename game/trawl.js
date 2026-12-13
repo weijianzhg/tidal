@@ -8,7 +8,7 @@ function overboard(f){
 }
 export function drawTrawl(s,mesh,frame){
   const f=s.fish;
-  if(!f||f.wreck)return null;
+  if(!f||s.mode==='cruise'||f.wreck)return null;
   const {sin,cos,PI,min,max}=Math;
   const settle=t=>{t=max(0,min(1,t));return t*t*(3-2*t)};
   const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);

@@ -4,6 +4,7 @@ import {harbour,landingGap} from './harbour.js';
 // Metres, seconds, kilograms and integer pence. Catch rates, depths, prices
 // and storm limits are gameplay values for the fictional Five Isles.
 export const holdLimit=60, firstGoal=25000, knots=1.94384;
+export const tankSize=40, startingFuel=24, startingCash=5000, dieselPrice=150;
 export const chartSea={radius:605,centreZ:-140};
 export const grounds=[
   {name:'South Bank',x:34,z:145,rx:71,rz:99,bed:'Muddy sand',depth:6.4},
@@ -20,7 +21,49 @@ export const weight=kg=>kg.toFixed(1)+' kg';
 export const catchValue=f=>Math.round(Math.round(f.hold*10)*f.rate/10);
 export function account(data={}){
   const read=v=>Number.isSafeInteger(v)&&v>=0?v:0;
-  return {cash:read(data?.cash),landings:read(data?.landings),tenths:read(data?.tenths)};
+  const cash=Number.isSafeInteger(data?.cash)&&data.cash>=0?data.cash:startingCash;
+  const fuel=Number.isFinite(data?.fuel)?bounded(data.fuel,0,tankSize):startingFuel;
+  return {cash,fuel,sales:read(data?.sales),landings:read(data?.landings),tenths:read(data?.tenths)};
+}
+export function migrateSales(old){
+  if(!Number.isSafeInteger(old?.cash)||old.cash<0)return account();
+  const sales=account(old);
+  return account({...sales,cash:startingCash+sales.cash,sales:sales.cash});
+}
+// Fuel use is compressed to the scale of the map. A slow tow needs
+// extra power for the net. A stopped or moored vessel burns nothing.
+export function burnDiesel(s,dt){
+  if(s.mode!=='fishing'||s.mooring||s.fish.wreck)return;
+  const {bank,wire}=s.fish;
+  const load=Math.abs(s.throttle);
+  const rate=load>0?(.009+.063*load*load+.019*wire)*(1+.22*s.sky.rain):0;
+  bank.fuel=Math.max(0,bank.fuel-rate*dt);
+  if(!bank.fuel)s.throttle=0;
+}
+export function fuelQuote(bank,litres=tankSize){
+  if(!Number.isFinite(litres)||litres<=0)return null;
+  const space=tankSize-bank.fuel;
+  const wanted=Math.min(space,litres);
+  // Allow fractional litres at the pump. Round the price only once.
+  const cost=Math.min(bank.cash,Math.round(wanted*dieselPrice));
+  if(cost<=0)return null;
+  return {litres:cost===Math.round(wanted*dieselPrice)?wanted:cost/dieselPrice,cost};
+}
+export function buyFuel(s,litres){
+  if(s.mode!=='fishing'||s.mooring?.t!==1||s.fish.wreck)return null;
+  const b=s.fish.bank;
+  const quote=fuelQuote(b,litres);
+  if(!quote)return null;
+  b.cash-=quote.cost;
+  b.fuel=Math.min(tankSize,b.fuel+quote.litres);
+  return quote;
+}
+export function reserveFuel(s){
+  if(s.mode!=='fishing'||s.mooring?.t!==1||s.fish.wreck)return false;
+  const b=s.fish.bank;
+  if(b.fuel>=1||b.cash>=dieselPrice||s.fish.hold)return false;
+  b.fuel=4;
+  return true;
 }
 function pocketField(seed){
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
@@ -80,7 +123,7 @@ export function seabed(s,x,z,islands){
 }
 export function gearAction(s,islands){
   const f=s.fish;
-  if(!f||f.wreck||s.mooring)return false;
+  if(!f||s.mode!=='fishing'||f.wreck||s.mooring)return false;
   const warn=(a,b)=>{s.notices.push([a,b]);return false};
   if(f.phase==='tow'||f.phase==='setting'){
     f.phase='haul';f.timer=0;f.startWire=f.wire;
@@ -88,6 +131,7 @@ export function gearAction(s,islands){
     return true;
   }
   if(f.phase!=='stowed')return false;
+  if(!f.bank.fuel)return warn('Tank empty','Request a tow to South Quay for fuel');
   if(f.hold>=holdLimit)return warn('Hold full','Return to South Quay to sell the catch');
   if(s.speed<-.3||s.speed*knots>6)return warn('Slow down to set the trawl','Brake to less than 6 kn and face open water');
   if(Math.hypot(s.x-harbour.x,s.z-harbour.z)<48||
@@ -99,11 +143,11 @@ export function gearAction(s,islands){
 }
 export function sellCatch(s){
   const f=s.fish;
-  if(s.mooring?.t!==1||f.wreck||f.hold<=0||f.phase!=='stowed')return null;
+  if(s.mode!=='fishing'||s.mooring?.t!==1||f.wreck||f.hold<=0||f.phase!=='stowed')return null;
   const tenths=Math.round(f.hold*10);
   const paid=catchValue(f);
-  const goal=f.bank.cash<firstGoal&&f.bank.cash+paid>=firstGoal;
-  f.bank.cash+=paid;f.bank.tenths+=tenths;f.bank.landings++;
+  const goal=f.bank.sales<firstGoal&&f.bank.sales+paid>=firstGoal;
+  f.bank.sales+=paid;f.bank.cash+=paid;f.bank.tenths+=tenths;f.bank.landings++;
   f.hold=0;
   // A new tide for the next outing. Selling twice or simply reopening
   // the market cannot refresh a depleted bank.
@@ -124,7 +168,7 @@ function loseVessel(s,reason,sign){
 }
 export function groundImpact(s,speed,obstacle){
   const f=s.fish;
-  if(!f||f.wreck||obstacle==='Chart boundary'||Math.abs(speed)<1.15||s.elapsed-f.lastHit<1.2)return;
+  if(!f||s.mode!=='fishing'||f.wreck||obstacle==='Chart boundary'||Math.abs(speed)<1.15||s.elapsed-f.lastHit<1.2)return;
   f.lastHit=s.elapsed;
   const loss=Math.ceil((Math.abs(speed)-1)**1.7*(obstacle==='South Quay' ? .68 : 1.12));
   f.hull=Math.max(0,f.hull-loss);
@@ -157,6 +201,7 @@ function stability(s,f,dt,spectrum){
   if(f.peril>=1&&Math.abs(f.roll)>.25)loseVessel(s,'Capsized',Math.sign(f.roll));
 }
 export function fishStep(s,dt,islands,spectrum){
+  if(s.mode!=='fishing')return;
   const f=s.fish;
   if(f.wreck){f.wreck.time+=dt;return;}
   if(s.mooring){
@@ -167,6 +212,7 @@ export function fishStep(s,dt,islands,spectrum){
   }
   stability(s,f,dt,spectrum);
   if(f.wreck)return;
+  if(!f.bank.fuel&&(f.phase==='setting'||f.phase==='tow'))gearAction(s,islands);
   f.timer+=dt;
   for(const p of f.pockets)p.stock=Math.min(1,p.stock+dt*.00092);
   const diff=s.yaw-f.heading;
@@ -184,8 +230,8 @@ export function fishStep(s,dt,islands,spectrum){
     f.hold=Math.round((f.hold+f.lastHaul)*10)/10;
     f.net=0;f.phase='stowed';f.timer=0;
     if(f.lastHaul>0){
-      s.target=islands.length;
-      s.notices.push([weight(f.lastHaul)+' aboard','Course set for South Quay · Moor to sell or try another tow']);
+      if(s.guided)s.target=islands.length;
+      if(!s.guided)s.notices.push([weight(f.lastHaul)+' aboard','Sell at South Quay or try another tow']);
     }else s.notices.push(['Empty trawl','Try another strip of sand or a different bank']);
   }
   const reach=gear?5+f.wire*22:0;

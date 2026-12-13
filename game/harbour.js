@@ -54,7 +54,12 @@ export function toggleMooring(s){
   }
   if(s.mooring){
     if(s.mooring.t<1)return;
+    if(s.mode==='fishing'&&!s.fish.bank.fuel){
+      s.notices.push(['Tank empty','Open the harbour office to refuel before casting off']);
+      return;
+    }
     s.notices.push(['Lines released',Math.cos(s.yaw)<0?'Hold S to reverse away from the quay':'Hold W to sail out']);
+    if(s.mode==='fishing')s.departing=true;
     s.mooring=null;
     return;
   }
@@ -63,6 +68,7 @@ export function toggleMooring(s){
     return;
   }
   const side=s.x<mainland.x?-1:1;
+  s.departing=false;
   const heading=Math.cos(s.yaw)<0?Math.PI:0;
   const angle=Math.atan2(Math.sin(heading-s.yaw),Math.cos(heading-s.yaw));
   const z=Math.max(mainland.z-29,Math.min(mainland.z-11,s.z));
@@ -92,8 +98,19 @@ export function haulAlongside(s,dt){
   clearMainland(s);
   if(m.t===1){
     s.x=m.x;s.z=m.z;
-    s.notices.push(['Moored at South Quay',s.fish?'Open the market to sell shrimp and repair the hull':'Engine off · Cast off to sail again']);
+    if(s.mode!=='fishing')s.notices.push(['Moored at South Quay','Engine off · Cast off to sail again']);
   }
+}
+
+// With the engine out, the harbour launch takes the boat in. The trip
+// keeps its catch and damage. Only a wreck requires a replacement boat.
+export function towToPort(s){
+  if(s.mode!=='fishing'||s.fish.bank.fuel>0||s.fish.wreck||s.mooring||s.fish.phase!=='stowed')return false;
+  Object.assign(s,{x:harbour.x,z:harbour.z,yaw:0,speed:0,target:-1,track:[],notices:[]});
+  s.fish.peril=s.fish.roll=s.fish.rollRate=0;
+  toggleMooring(s);
+  haulAlongside(s,20);
+  return true;
 }
 
 // Draw the two lines from the moving cleats to the nearest fixed bollards.
