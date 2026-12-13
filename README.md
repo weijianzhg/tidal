@@ -2,16 +2,18 @@
 
 Take a boat around five islands. Follow the lighthouse, watch a humpback leap out of the water, or bring a net of shrimp home to South Quay.
 
-**[Download Tidal](https://github.com/weijianzhg/tidal/releases/latest/download/Tidal.html)** · [Windows edition with a desktop shortcut](https://github.com/weijianzhg/tidal/releases/latest/download/Tidal-Windows.zip)
+**[Play Tidal on itch.io](https://notesfromzero.itch.io/tidal)** — Select **Run game** to play for free in your browser. No account needed.
 
-Free to play on Windows, Mac and Linux. Open **Tidal.html** in Chrome or Edge. Once you’ve downloaded the game, you can play offline.
-
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/fishing.jpg">
-  <img src="docs/gameplay.webp" width="704" alt="A humpback surfaces near the boat, the crew hauls in shrimp and the trawler returns to the lights of South Quay.">
-</picture>
+<a href="https://notesfromzero.itch.io/tidal">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/fishing.jpg">
+    <img src="docs/gameplay.webp" width="704" alt="Play Tidal on itch.io. A humpback surfaces near the boat, the crew hauls in shrimp and the trawler returns to the lights of South Quay.">
+  </picture>
+</a>
 
 [Download the 26-second gameplay video with sound](https://github.com/weijianzhg/tidal/releases/download/v1.1.0/Tidal-Gameplay.mp4) · [See the fishing controls up close](docs/fishing.jpg)
+
+To play offline, [download Tidal](https://github.com/weijianzhg/tidal/releases/latest/download/Tidal.html) and open **Tidal.html** in Chrome or Edge on Windows, Mac or Linux. There’s also a [Windows edition with a desktop shortcut](https://github.com/weijianzhg/tidal/releases/latest/download/Tidal-Windows.zip).
 
 ## Take the wheel
 
@@ -61,7 +63,7 @@ On a touchscreen, steer on the left and control your speed on the right. Tap the
 <details>
 <summary><strong>What gets saved?</strong></summary>
 
-Keep using the same game file and browser to keep your cash, fuel and sales history. Sell before you close the game. A wreck, restart or reload costs you the unsold catch.
+The itch.io game and the offline copy keep separate saves. To keep your cash, fuel and sales history, return to the same browser and open the same page or downloaded file. Sell before you close the game. A wreck, restart or reload costs you the unsold catch.
 
 If you run out of fuel, call for a free tow. The harbour office offers emergency diesel if you’re stranded with an empty hold and can’t afford a litre.
 
