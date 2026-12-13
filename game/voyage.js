@@ -18,6 +18,9 @@ export const conditions = {
   squall:{name:'Squall',cloud:1,fog:0.035,rain:1,waves:1.62,wind:26},
   fog:{name:'Sea fog',cloud:0.55,fog:1,rain:0,waves:0.65,wind:5}
 };
+// Severe weather is a deliberate choice, never part of the automatic cycle.
+export const weatherOptions={...conditions,storm:{name:'Storm',cloud:1,fog:.17,rain:1,waves:1.98,wind:37}};
+const gustIncrease={cloud:0,fog:.14,rain:0,waves:.42,wind:16};
 const weatherCycle=['clear','overcast','squall','overcast','fog'];
 const clamp=(value,a,b)=>Math.max(a,Math.min(b,value));
 export const wrapped=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -35,7 +38,7 @@ export function newVoyage(fromQuay=false) {
   return {
     ...(fromQuay?{x:harbour.x,z:183,yaw:Math.PI}:{x:0,z:0,yaw:-0.19}),
     speed:0,throttle:0,rudder:0,turn:0,brake:false,blocked:0,impactYaw:0,mooring:null,
-    time:3.3, elapsed:0, weather:'auto',cycle:0,forecast:40,sky:{...conditions.clear,flash:0},
+    time:3.3, elapsed:0, weather:'auto',cycle:0,forecast:40,sky:{...conditions.clear,flash:0,gale:0,gust:0},
     target:fromQuay?islands.length:0, visited:new Set(), notices:[], lastContact:-20, completed:false,
     track:[], nextSample:0
   };
@@ -50,26 +53,41 @@ export function newCruise(){
   const s=newTrip();
   return Object.assign(s,{mode:'cruise',guided:false,target:-1});
 }
+// A repeatable delivery on a separate boat. Its account never enters the ledger.
+export function newStormRun(){
+  const s=newTrip(undefined,731);
+  Object.assign(s,{x:-78,z:-56,yaw:2.78,guided:false,target:islands.length});
+  s.fish.hold=28;
+  s.fish.heading=s.yaw;
+  s.passage={limit:100,result:'',finish:0};
+  changeWeather(s,'storm',true);
+  return s;
+}
 export function condition(state){
   return state.weather==='auto'?weatherCycle[state.cycle]:state.weather;
 }
 export function changeWeather(state,key,immediate=false){
+  if(state.passage&&key!=='storm')return;
   state.weather=key;
   state.forecast=32;
   if(immediate) {
-    Object.assign(state.sky,conditions[condition(state)]);
-    state.sky.flash=lightningAt(state.time,state.sky.rain);
+    advanceWeather(state,0,true);
   }
 }
-function advanceWeather(s,dt){
+function advanceWeather(s,dt,immediate=false){
   if(s.weather==='auto' && (s.forecast-=dt)<=0) {
     s.cycle=(s.cycle+1)%weatherCycle.length;
     s.forecast=[45,24,31,23,36][s.cycle];
   }
-  const target=conditions[condition(s)];
+  const target=weatherOptions[condition(s)];
+  const blend=immediate?1:1-Math.exp(-dt*(s.weather==='auto' ? .29 : 1.45));
+  // Groups of larger seas build and pass. The wind, foam, rain and hull
+  // all respond to the same envelope, with a small variation between sets.
+  const sky=s.sky;
+  sky.gale+=((s.weather==='storm'?1:0)-sky.gale)*blend;
+  sky.gust=sky.gale*Math.pow(.5+.5*Math.cos(.385*(s.time-9)+.49*Math.sin(s.time*.21)),3);
   for(const k of ['cloud','fog','rain','waves','wind']){
-    const rate=s.weather==='auto'?0.29:1.45;
-    s.sky[k]+=(target[k]-s.sky[k])*(1-Math.exp(-dt*rate));
+    sky[k]+=(target[k]+gustIncrease[k]*sky.gust-sky[k])*blend;
   }
   s.sky.flash=lightningAt(s.time,s.sky.rain);
 }
@@ -104,6 +122,8 @@ function markArrival(s,i){
 export function advanceVoyage(s, input, seconds, spectrum){
   let remaining=seconds;
   while(remaining>1e-7){
+    const run=s.passage;
+    if(run?.result)break;
     const dt=Math.min(remaining,1/60);
     remaining-=dt;
     if(s.time>=s.nextSample){
@@ -116,10 +136,19 @@ export function advanceVoyage(s, input, seconds, spectrum){
     advanceWeather(s,dt);
     if(s.fish){
       fishStep(s,dt,islands,spectrum);
-      if(s.fish.wreck)continue;
+      if(s.fish.wreck){
+        if(run&&s.fish.wreck.time>4.1)run.result='wreck';
+        continue;
+      }
+    }
+    if(run&&!s.mooring&&s.elapsed>=run.limit-1e-7){
+      run.result='timeout';
+      break;
     }
     if(s.mooring){
+      if(run&&!run.finish)run.finish=s.elapsed-dt;
       haulAlongside(s,dt);
+      if(run&&s.mooring.t===1)run.result='landed';
       if(s.mooring.t===1 && s.target===islands.length) s.target=-1;
       continue;
     }
@@ -144,6 +173,15 @@ export function advanceVoyage(s, input, seconds, spectrum){
     s.rudder+=(rudder-s.rudder)*(1-Math.exp(-dt*6.2));
     const agility=0.33+0.24*Math.min(1,Math.abs(s.speed)/4)-0.12*Math.max(0,(s.speed-5)/7.6);
     s.turn=s.rudder*agility*(towing ? .58 : 1)*(s.mode==='fishing'&&!s.fish.bank.fuel?Math.min(1,Math.abs(s.speed)):1);
+    // Wind from 326° pushes the hull downwind, even in neutral. The
+    // breakwater takes the force off the boat on the final approach.
+    if(s.sky.gale>.001){
+      const exposed=clamp((distanceTo(s,harbour)-25)/65,0,1);
+      const drift=exposed*(.51*s.sky.gale+1.08*s.sky.gust);
+      s.x+=Math.sin(.59)*drift*dt;
+      s.z+=Math.cos(.59)*drift*dt;
+      s.turn+=.045*drift*Math.sin(s.yaw+.59);
+    }
     s.yaw+=s.turn*dt;
     s.x+=Math.sin(s.yaw)*s.speed*dt;
     s.z-=Math.cos(s.yaw)*s.speed*dt;

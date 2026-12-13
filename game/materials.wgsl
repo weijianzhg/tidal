@@ -18,6 +18,49 @@ fn courses(uv: vec2f, scale: f32, dist: f32) -> f32 {
   let grain: f32 = .86+noise*.27+.12*fract(brick.y);
   return mix(grain*(.56+.44*gap),1.0,smoothstep(58.0,183.0,dist*scale));
 }
+// Keep cloud detail behind the skyline. Light scattered in front of each
+// ridge comes from the same sky, but the solid slope still occludes the
+// light source. Low mist pools in the valleys before it covers the peaks.
+fn landAir(lit: vec3f, p: vec3f, ray: vec3f, dist: f32, kind: f32) -> vec3f {
+  let fog: f32 = u.weather.y;
+  let rain: f32 = u.weather.z;
+  let gale: f32 = stormForce();
+  let mist: vec3f = mistColor(ray);
+  let near: vec3f = mix(lit,mist,airOpacity(dist));
+  if (dist<58.0) { return near; }
+  let height: f32 = max(0.0,p.y);
+  let valley: f32 = exp(-height*.024);
+  let bank: f32 = smoothstep(58.0,265.0,dist);
+  let overcast: f32 = u.weather.x;
+  let sampleY: f32 = mix(.027+.21*ray.y,ray.y,overcast);
+  let horizon: vec3f = sky(normalize(vec3f(ray.x,sampleY,ray.z)),mix(4.75,2.55,overcast));
+  let air: vec3f = mix(vec3f(.217,.304,.412)*duskScale(),horizon,.44);
+  let shade: vec3f = mix(air,mist,overcast);
+  var haze: vec3f = shade*(.91+.09*valley);
+  var depth: f32 = dist*(.00097+.00027*valley+.00032*overcast+.00102*rain+.0089*fog*(1.0-.85*gale));
+  if (overcast>.01) {
+    // Sample a layer in the air between the camera and the hills.
+    // Projecting onto the ground instead would stretch clouds over cliffs.
+    let point: vec3f = u.eye.xyz+ray*min(dist,325.0);
+    let wind: vec2f = mix(vec2f(7.5,3.6),vec2f(8.5,12.7),gale)*u.eye.w;
+    let uv: vec2f = (point.xz-wind)*.00128+vec2f(.0012,.0047)*point.y;
+    let cloud: vec4f = foamTexture(uv,1.85);
+    let tendril: f32 = foamTexture(uv*2.79+cloud.ra*.095,2.55).r;
+    let vapour: f32 = smoothstep(.24,.69,.71*cloud.r+.29*tendril);
+    let high: f32 = smoothstep(11.0,60.0,point.y+21.0*(vapour-.5));
+    let scattering: f32 = high*overcast*(.21+.37*vapour);
+    haze = mix(haze,horizon,scattering);
+    haze *= 1.0-overcast*(.13+.31*high)*(.98-.63*vapour);
+    depth *= 1.0+overcast*(.53*(vapour-.42)+.28*valley);
+  }
+  // Rain darkens the hillside while lightning lights the air around it.
+  let ambient: vec3f = lit*mix(1.0,.43+.12*valley,gale);
+  let far: vec3f = mix(ambient,haze,1.0-exp(-depth));
+  if (abs(kind-3.0)<.5) { return near; }
+  let distant: f32 = smoothstep(490.0,1150.0,dist);
+  return mix(near,mix(far,mix(air,horizon,overcast),.24*distant),bank);
+}
+
 fn materialColor(p: vec3f, norm: vec3f, tint: vec3f, props: vec2f, pos: vec3f, screen: vec2f) -> vec3f {
   let kind: f32 = props.x;
   let V: vec3f = normalize(u.eye.xyz - p);
@@ -74,7 +117,19 @@ fn materialColor(p: vec3f, norm: vec3f, tint: vec3f, props: vec2f, pos: vec3f, s
       paint += vec3f(.089,.059,.004)*smoothstep(.52,.84,field);
     }
   }
-  if(kind>12.5){
+  if(kind>13.5){
+    // Exposed seams of rock on the upper slopes, dark scrub in the
+    // gullies. World-space detail crosses the terrain triangle edges.
+    let uv: vec2f = vec2f(p.x-.31*p.y,p.z*.74+.45*p.y);
+    let folds: vec4f = foamTexture(uv*.0087,lod-3.3);
+    let grain: vec4f = foamTexture(uv*.045+folds.ra*.075,lod-1.15);
+    let exposed: f32 = smoothstep(.34,.71,1.0-n.y+.29*folds.r+.0019*p.y);
+    let rock: vec3f = vec3f(.121,.12,.11)*(.41+.56*folds.r+.39*grain.a);
+    let heath: vec3f = vec3f(.054,.081,.043)*(.25+.84*folds.r+.53*grain.r);
+    let slope: vec3f = mix(heath,rock,exposed);
+    let scrub: vec3f = vec3f(.094,.118,.052)*(.35+.79*folds.r+.51*grain.r);
+    paint = mix(scrub,slope,smoothstep(20.0,62.0,p.y));
+  } else if(kind>12.5){
     let needles: vec4f = foamTexture(vec2f(p.x+.79*p.z,p.y*.66+p.z*.17)*.78,lod-.3);
     paint *= .42+.74*needles.x+.4*needles.a;
   }
@@ -130,6 +185,12 @@ fn materialColor(p: vec3f, norm: vec3f, tint: vec3f, props: vec2f, pos: vec3f, s
     wet = max(wet,filmWet);
     lit = mix(lit,lit*0.65+vec3f(0.008,0.035,0.045)*(0.5+rim)+warm*sheen*0.48,filmWet);
   }
+  if (props.y>0.5 && kind<2.5) {
+    let slick: f32 = stormForce()*smoothstep(.33,.97,n.y);
+    let skyFilm: vec3f = mistColor(R)*(.14+.94*rim);
+    lit = mix(lit,.74*lit+skyFilm,slick);
+    wet = max(wet,slick);
+  }
   lit += lightningSurface(n,V,wet);
   if(props.y>0.5){
     // Contact shading under the wheelhouse, along the hull and under the roof.
@@ -143,10 +204,8 @@ fn materialColor(p: vec3f, norm: vec3f, tint: vec3f, props: vec2f, pos: vec3f, s
     }
   } else {
     lit *= 0.48 + 0.52*smoothstep(-0.25,2.15,p.y);
-    let horizon: vec3f = mix(vec3f(0.28,0.37,0.50),vec3f(0.99,0.60,0.32),pow(max(0.0,dot(-V,sunDirection())),18.0));
-    lit = mix(lit,horizon*duskScale(),(1.0-exp(-dist*.00094))*(1.0-0.6*u.weather.x));
   }
-  return develop(mix(lit,mistColor(-V),airOpacity(dist))+beaconGlow(-V,dist),screen);
+  return develop(landAir(lit,p,-V,dist,kind)+beaconGlow(-V,dist),screen);
 }
 
 fn sprayColor(radial: vec3f, screen: vec2f) -> vec4f {

@@ -122,6 +122,7 @@ export function seabed(s,x,z,islands){
   return {depth,bed,mark:bounded(strength),source,gap};
 }
 export function gearAction(s,islands){
+  if(s.passage)return false;
   const f=s.fish;
   if(!f||s.mode!=='fishing'||f.wreck||s.mooring)return false;
   const warn=(a,b)=>{s.notices.push([a,b]);return false};
@@ -142,6 +143,7 @@ export function gearAction(s,islands){
   return true;
 }
 export function sellCatch(s){
+  if(s.passage)return;
   const f=s.fish;
   if(s.mode!=='fishing'||s.mooring?.t!==1||f.wreck||f.hold<=0||f.phase!=='stowed')return null;
   const tenths=Math.round(f.hold*10);
@@ -182,7 +184,8 @@ function stability(s,f,dt,spectrum){
   const side=Math.sin(s.yaw+.59),broad=Math.abs(side);
   const storm=bounded((s.sky.waves-1.1)/.52)*s.sky.rain;
   const shelter=bounded((Math.hypot(s.x-harbour.x,s.z-harbour.z)-25)/65);
-  const exposure=storm*shelter;
+  const gale=s.sky.gale||0, surge=s.sky.gust||0;
+  const exposure=storm*shelter*(1+.12*gale+.38*surge);
   const load=f.hold/holdLimit,damage=1-f.hull/100;
   const stress=1+.32*load+.67*damage+.44*f.wire+.34*Math.abs(s.rudder)+.041*Math.abs(s.speed);
   const gust=Math.sin(1.64*s.time)+.35*Math.sin(2.28*s.time+.67);
@@ -195,7 +198,10 @@ function stability(s,f,dt,spectrum){
   f.rollRate+=(5.4*(force-f.roll)-1.55*f.rollRate)*dt;
   f.roll+=f.rollRate*dt;
   f.list=damage*.17;
-  const hazard=exposure*(.21+.79*broad*broad)*stress+Math.min(.35,Math.abs(f.roll)*.39);
+  // Charging through a wave train at full throttle can swamp even a
+  // well-aligned boat. Easing off in a gust leaves room to recover.
+  const pounding=bounded((Math.abs(s.speed)-5.9)/3.8)*(.43*gale+.37*surge);
+  const hazard=exposure*((.21+.79*broad*broad)*stress+pounding)+Math.min(.35,Math.abs(f.roll)*.39);
   const rise=hazard>.83?(hazard-.83)*.20:-.12;
   f.peril=bounded(f.peril+dt*rise);
   if(f.peril>=1&&Math.abs(f.roll)>.25)loseVessel(s,'Capsized',Math.sign(f.roll));

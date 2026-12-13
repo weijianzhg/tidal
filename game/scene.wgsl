@@ -90,7 +90,10 @@ fn mirrorTint(p: vec3f,n: vec3f,tint: vec3f,kind: f32) -> vec3f {
   var c: vec3f = tint*tint*(vec3f(.25,.33,.39)*duskScale()+vec3f(.89,.61,.36)*strength*sunStrength());
   if(kind>2.5 && kind<3.5){c=tint*tint*5.2;}
   if(kind>11.5 && kind<12.5){c=tint*tint*3.5*lensGain(u.eye.xyz-p);}
-  return c;
+  let dist: f32 = length(p-u.eye.xyz);
+  let haze: f32 = 1.0-exp(-dist*(.0012+.002*u.weather.z+.009*u.weather.y));
+  let air: vec3f = mix(vec3f(.173,.246,.327)*duskScale(),mistColor(normalize(p-u.eye.xyz)),u.weather.x);
+  return mix(c,air,haze);
 }
 fn harbourWave(q: vec2f) -> f32 {
   let r: f32 = length((q-u.quay.xy)*vec2f(.67,1.0));
@@ -292,6 +295,19 @@ fn waterColor(q: vec2f, p: vec3f, screen: vec2f) -> vec3f {
   color *= (.32+.68*occlusion)*(.72+.28*direct);
   foam += nearby.y*nearby.y*0.64*cell.g*(0.25+frothNoise.r);
   let rough: f32 = frothNoise.r*0.55+cell.r*0.25+0.24*cell.g;
+  if (amp>1.62) {
+    // Streaks of spindrift are stretched along the wind. Their source
+    // is the compressed lip of each wave, away from the sheltered pier.
+    let gale: f32 = smoothstep(1.62,2.36,amp);
+    let wind: vec2f = vec2f(.556,.831);
+    let sprayUV: vec2f = vec2f(dot(q,wind)-1.8*t,dot(q,vec2f(wind.y,-wind.x)));
+    let streak: f32 = foamTexture(sprayUV*vec2f(.053,.31)+frothNoise.ra*.053,foamLevel-1.65).r;
+    let lip: f32 = (1.0-smoothstep(.38,.91,compression))*smoothstep(-.21,.48,p.y);
+    let comb: f32 = smoothstep(.34,.78,streak*.58+rough*.53+.26*lip);
+    foam += (.41+.58*gale)*smoothstep(1.62,1.97,amp)*comb*(.055+.94*lip);
+    color *= mix(vec3f(1.0),vec3f(.63,.86,.82),gale);
+    color += vec3f(.009,.086,.065)*lip*gale*duskScale();
+  }
   var aeration: f32 = 0.0;
   if(dot(rel,rel)<2800.0){
     let gap: f32 = launchGap(side,aft);
@@ -339,6 +355,12 @@ fn waterColor(q: vec2f, p: vec3f, screen: vec2f) -> vec3f {
   let haze: f32 = 1.0-exp(-dist*0.0017);
   let air: vec3f = mix(vec3f(0.26,0.34,0.43),vec3f(1.02,0.63,0.30),pow(front,16.0));
   let mist: vec3f = mistColor(-V);
-  let scattered: vec3f = mix(air*duskScale(),mist,max(u.weather.x,u.weather.y));
+  var scattered: vec3f = mix(air*duskScale(),mist,max(u.weather.x,u.weather.y));
+  // At grazing angles the open sea dissolves into the sky directly
+  // above it, including the warmer sky over the western headland.
+  if (dist>180.0 && u.weather.x<.99) {
+    let skyline: vec3f = sky(normalize(vec3f(-V.x,.006,-V.z)),2.5);
+    scattered = mix(scattered,skyline,smoothstep(180.0,1450.0,dist)*(1.0-u.weather.x));
+  }
   return develop(mix(mix(color,scattered,haze),mist,airOpacity(dist)),screen);
 }

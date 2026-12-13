@@ -58,7 +58,8 @@ export function createSpray(){
       pending[live++]=p;
       const radius=p.size*(p.mist?1+age*2.1:1);
       const fade=Math.max(0,1-age/(.36+p.vy*.17));
-      drop(p.x+age*p.vx,y,p.z+age*p.vz,radius,radius*(p.mist?1.11:1.62),p.alpha*fade);
+      const drift=(s.sky.gale||0)*age*age*(p.mist?4.2:1.5)*(1+.7*(s.sky.gust||0));
+      drop(p.x+age*p.vx+.556*drift,y,p.z+age*p.vz+.831*drift,radius,radius*(p.mist?1.11:1.62),p.alpha*fade);
     }
     pending.length=live;
   }

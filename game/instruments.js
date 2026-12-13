@@ -82,15 +82,37 @@ function instruments($,touch){
     btn.innerHTML=(!touch&&key?'<kbd>'+key+'</kbd>':'')+label;
   };
   return function updateInstruments(){
-    const f=game.fish,w=f.wreck,working=game.mode==='fishing';
+    const f=game.fish,w=f.wreck,run=game.passage,working=game.mode==='fishing'&&!run;
     const dock=dockState(game),atPier=game.mooring?.t===1;
     const ready=f.phase==='stowed',towing=f.phase==='tow',dry=!f.bank.fuel;
     const stranded=working&&dry&&ready&&!game.mooring;
-    $('operations').hidden=!!w||!working&&!dock;
-    $('mission').hidden=!working||!game.guided&&!stranded;
+    $('operations').hidden=!!w||!working&&!dock&&!run;
+    $('mission').hidden=!run&&(!working||!game.guided&&!stranded);
     $('tips').hidden=!working||game.guided||stranded;
     $('tow').hidden=!stranded;
-    if(!$('mission').hidden){
+    if(run){
+      const left=Math.max(0,Math.ceil(run.limit-(run.finish||game.elapsed)));
+      const distance=distanceTo(game,harbour);
+      const fast=Math.abs(game.speed)*knots>12;
+      const risk=f.peril>.07||distance>80&&Math.abs(Math.sin(game.yaw+.59))>.64;
+      textAt('stage','Storm run · '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'));
+      $('stage').classList.toggle('urgent',left<=20);
+      $('hideHints').hidden=true;
+      textAt('objective',game.mooring?'Securing lines':'Land '+f.hold+' kg at South Quay');
+      let hint=innerWidth<=720?'Follow the gold route on the map.':'Keep the gold marker centred.';
+      if(game.mooring)hint='Catch aboard. Hold tight.';
+      else if(dock==='Moor')hint=touch?'Tap Moor to finish.':'Press E to moor.';
+      else if(dock==='Slow below 4 kn')hint=touch?'Ease back below 4 kn.':'Ease back with S to under 4 kn.';
+      else if(distance<65)hint='Get within 12 m of the pier below 4 kn.';
+      else if(risk)hint=innerWidth<=720?'Roll risk! Slow down and turn towards the quay.':'Roll risk! Slow down and steer near 146°.';
+      else if(fast)hint='Ease off to 8–11 kn before the next wave.';
+      else if(game.speed<3.9)hint=touch?'Raise the throttle to reach 8–11 kn.':'Hold W for 8–11 kn. Steer with A/D.';
+      else if(game.sky.gust>.37)hint='Gust! Watch for southeast drift.';
+      $('advice').classList.toggle('urgent',distance>=65&&(fast||risk));
+      textAt('advice',hint);
+    }else if(!$('mission').hidden){
+      $('stage').classList.remove('urgent');
+      $('advice').classList.remove('urgent');
       const [step,title,detail]=coach(game,dock,touch);
       textAt('stage',step?'Step '+step+' of 4':'Fishing');
       textAt('objective',title);textAt('advice',detail);
@@ -105,7 +127,7 @@ function instruments($,touch){
     const headingHome=game.guided&&game.target===islands.length&&ready;
     const leaving=game.departing&&!f.hold;
     $('trawl').hidden=!working||stranded||!!dock&&!atPier||headingHome&&!atPier;
-    $('tasks').hidden=game.guided&&(headingHome&&!dock||leaving)&&!stranded;
+    $('tasks').hidden=run?!dock:game.guided&&(headingHome&&!dock||leaving)&&!stranded;
     $('trawl').disabled=!!w||!ready&&!towing;
     setAction('trawl',ready||towing?'T':'',label);
     $('ledger').hidden=!working||!!w;
@@ -124,7 +146,8 @@ function instruments($,touch){
       textAt('sensor',towing?Math.floor(f.haulTime)+' s':'Sounder');
       if(!$('sounder').hidden)drawSounder(f);
     }
-    const alert=!working||w||game.mooring||stranded?'':f.peril>.1?'Roll risk · Haul, slow down and steer 326° or 146°':
+    const alert=!working||w||game.mooring||stranded?'':f.peril>.1&&game.sky.gale>.5?
+      'Roll risk · Slow down and steer 326° or 146°':f.peril>.1?'Roll risk · Haul, slow down and steer 326° or 146°':
       f.hull<=40?'Hull damaged · Repair at South Quay':
       f.bank.fuel<6?'Low fuel · Refuel at South Quay':
       game.weather==='auto'&&game.cycle===1&&game.forecast<16?'Squall in '+Math.ceil(game.forecast)+' s · Watch for waves from the side':'';
@@ -137,7 +160,9 @@ function instruments($,touch){
       textAt('place',dest.name);
       const course=bearing(game,dest),turn=wrapped(course-game.yaw);
       const direction=Math.abs(turn)<.1?'Ahead':(turn>0?'↱ ':'↰ ')+Math.round(Math.abs(turn)*180/Math.PI)+'°';
-      textAt('distance',Math.max(0,Math.ceil(toCoast(game,dest)))+' m · '+(innerWidth<=720?direction:headingText(course)));
+      const metres=run&&dock?pierGap(game.x,game.z):toCoast(game,dest);
+      textAt('distance',run&&dock?Math.max(0,Math.ceil(metres))+' m to pier':
+        Math.max(0,Math.ceil(metres))+' m · '+(innerWidth<=720?direction:headingText(course)));
     }
     textAt('speed',(Math.abs(game.speed)*knots).toFixed(1));
     const fraction=game.throttle;
@@ -147,6 +172,6 @@ function instruments($,touch){
     textAt('throttle',game.mooring?'':level);
     $('bar').style.width=level;
     if(!working&&Math.abs(game.speed)>.3)game.startedDriving??=game.elapsed;
-    $('guide').hidden=working||game.elapsed-game.startedDriving>10;
+    $('guide').hidden=!!run||working||game.elapsed-game.startedDriving>10;
   };
 }

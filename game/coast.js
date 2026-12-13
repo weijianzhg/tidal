@@ -5,6 +5,23 @@ function blend(a,b,x){
   const t=Math.min(1,Math.max(0,(x-a)/(b-a)));
   return t*t*(3-2*t);
 }
+// Two overlapping watersheds. A lower saddle opens behind South Quay.
+// Shift the gullies as they climb, so the ridges have depth when seen
+// along the coast and the two silhouettes move past one another at sea.
+function uplands(x,d){
+  const {sin,cos,exp}=Math;
+  const belt=(center,width)=>exp(-(((d-center)/width)**2));
+  const bend=x+18*sin(.019*d+.004*x)+9*cos(.037*x-.013*d);
+  const valley=exp(-((bend/88)**2));
+  const ribs=sin(.045*bend+.009*d)+.44*cos(.106*bend-.017*d)
+    +.19*sin(.255*x+.063*d)+.09*cos(.54*x-.09*d);
+  const spur=belt(228+36*cos(.02*x),82)*(22+10*cos(.022*x-.5)+5*ribs);
+  const middle=belt(335+44*sin(.016*x),99)*(51+17*sin(.021*x+.6)+9*ribs-17*valley);
+  const crest=sin(.015*x-1.12)+.43*cos(.033*bend+.5);
+  const far=belt(610+42*cos(.011*x),139)*(98+25*crest+11*ribs);
+  const highest=Math.max(spur,middle,far);
+  return .53*highest+.41*(spur+middle+far);
+}
 export function mainlandHeight(x,z){
   const {sin,cos,abs}=Math;
   const d=waterline(x)-z;
@@ -13,8 +30,10 @@ export function mainlandHeight(x,z){
   const apron=2.54+3.9*blend(18,25,d)+5.6*blend(36,44,d)+4.3*blend(58,78,d);
   const folded=sin(.031*x+.019*d)+.42*cos(.085*x-.034*d)+.25*sin(.118*x+.25*d)+.15*cos(.37*x-.14*d);
   const rocks=(5.1+1.55*folded)*blend(0,14,d)+blend(13,124,d)*(17+5*folded);
-  const hills=(54+18*sin(.013*x+.009*d)+10*cos(.027*x-.015*d)+3*folded)*blend(70,350,d);
-  return rocks*(1-town)+apron*town+hills+1.4*folded*blend(65,155,d);
+  const foot=rocks*(1-town)+apron*town+1.4*folded*blend(65,155,d);
+  const hills=d>74?uplands(x,d)*blend(74,159,d):0;
+  // Drop both headlands below the water before the edge of the mesh.
+  return (foot+hills)*(1-blend(775,1070,abs(x)))-3*blend(1030,1080,abs(x));
 }
 
 export function buildMainland(tools){
@@ -24,10 +43,20 @@ export function buildMainland(tools){
   // Follow the same coast for the beach, cliffs and the raised streets.
   const depths=[-14,-3,-.12,0,1,2.5,4,7,11,15,18,20,23,25,30,36,39,42,44,49,54,58,65,71,78,86,96,110,120,135,155,179,211,248,288,339,404,520,740];
   let prev;
+  // Subdivide inland strips without consuming extra random numbers from
+  // the village generator. The original rows fix the trees and houses.
+  const rows=[],halfColumns=155,originalHalf=127;
   for(const d of depths){
+    const start=rows.at(-1)??d;
+    const steps=Math.ceil((d-start)/(d>460?13:8));
+    for(let j=1;j<steps;j++)rows.push(start+(d-start)*j/steps);
+    rows.push(d);
+  }
+  for(const d of rows){
+    const original=depths.includes(d);
     const row=[];
-    for(let i=-127;i<=127;i++){
-      const x=i*4+Math.sign(i)*Math.max(0,abs(i)-104)**2*.72;
+    for(let i=-halfColumns;i<=halfColumns;i++){
+      const x=i*4+Math.sign(i)*Math.max(0,abs(i)-90)**2*.11;
       const z=waterline(x)-d;
       const p=[x,terrain(x,z),z];
       if(d>5)p.normal=[terrain(x-2,z)-terrain(x+2,z),4,terrain(x,z-2)-terrain(x,z+2)];
@@ -39,9 +68,13 @@ export function buildMainland(tools){
       const wet=d<=1,rock=steep>.69||d<4;
       const meadow=cos(a[0]*.052+d*.027)+sin(d*.115-a[0]*.072);
       const col=wet?0x49473f:rock?0x6e6a5b:d>180?0x48574c:meadow>.65?0x686e41:0x545e39;
-      const v=1+vary(.06);
-      tri(a,b,c,tint(col,v),rock?5:11);
-      tri(c,e,a,tint(col,v+vary(.045)),rock?5:11);
+      const column=i-halfColumns;
+      const villageSeed=original&&column>-originalHalf&&column<=originalHalf;
+      const v=1+(villageSeed?vary(.06):0);
+      const extra=villageSeed?vary(.045):0;
+      const surface=d>110?14:rock?5:11;
+      tri(a,b,c,tint(col,v),surface);
+      tri(c,e,a,tint(col,v+extra),surface);
     }
     prev=row;
   }

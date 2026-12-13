@@ -31,7 +31,7 @@ M           Chart and destinations
 C           Switch cameras
 Drag        Look around
 R           Recenter camera
-V           Weather
+V           Weather and Storm run
 B           Sound on or off
 F           Fullscreen
 Esc or P    Pause and settings
@@ -50,6 +50,16 @@ You start with 50 pounds and 24 litres of fuel. Aim for 250 pounds in sales.
 Diesel costs 1.50 pounds per litre. A tow is available if you run out.
 The browser saves sales, cash and fuel locally when available. Closing
 the game, wrecking or restarting the trip loses the unsold catch.
+
+Storm run
+
+Press V and choose Storm run. Bring 28 kg of shrimp back to South Quay in
+100 seconds. Aim for 8 to 11 knots and steer towards the gold marker.
+Ease off with S as you approach the pier. Get within 12 metres at less
+than 4 knots and press E to moor.
+
+Leave run returns you to your regular trip with its fuel and catch intact.
+For practice without a timer, choose Cruise, press V and select Storm.
 
 Updates and removal
 

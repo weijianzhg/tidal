@@ -1,11 +1,35 @@
 fn duskScale() -> vec3f {
   return mix(vec3f(1.0),vec3f(.062,.107,.21),u.frame.w);
 }
+// The automatic cycle tops out at 1.62. Use the wave envelope shared
+// by both renderers so the front rolls in as the sea builds.
+fn stormForce() -> f32 {
+  return smoothstep(1.62,1.97,u.up.w);
+}
+
 // The same cloud bank lights the air, islands, boat and sea. The bearing
 // advances between intervals, when the flash envelope in flash.js is zero.
 fn lightningDir() -> vec3f {
-  let azimuth: f32 = 0.292 + 2.399963 * floor(u.eye.w / 14.0);
+  let azimuth: f32 = 0.292 + 2.37*stormForce() + 2.399963 * floor(u.eye.w / 14.0);
   return vec3f(0.9851*sin(azimuth),0.172,-0.9851*cos(azimuth));
+}
+
+// World-space discharge. Its path stays fixed throughout a single flash.
+fn boltOffset(h: f32) -> f32 {
+  let seed: f32 = h+floor(u.eye.w/14.0);
+  return 0.012*sin(65.0*seed)+0.005*sin(177.0*seed)+0.0027*sin(460.0*seed)+0.0016*sin(913.0*seed);
+}
+fn lightningBolt(ray: vec3f) -> f32 {
+  let axis: vec3f = lightningDir();
+  if (dot(ray,axis)<0.91 || ray.y>0.24) { return 0.0; }
+  let h: f32 = ray.y;
+  let x: f32 = dot(ray.xz,vec2f(axis.z,-axis.x)) - 0.19*(h-0.11);
+  let channel: f32 = x-boltOffset(h);
+  let fork: f32 = x-boltOffset(0.122)+0.65*(h-0.122)-0.55*(boltOffset(0.244-h)-boltOffset(0.122));
+  let branch: f32 = (1.0-smoothstep(0.0003,0.0018,abs(fork)))*smoothstep(0.054,0.12,h)*(1.0-smoothstep(0.12,0.124,h));
+  let core: f32 = 1.0-smoothstep(0.0005,0.0023,abs(channel));
+  let aura: f32 = exp(-abs(channel)*92.0);
+  return (core+0.12*aura+0.42*branch)*smoothstep(0.0,0.024,h)*(1.0-smoothstep(0.118,0.226,h));
 }
 
 fn lightningSurface(n: vec3f, V: vec3f, wet: f32) -> vec3f {
@@ -39,7 +63,9 @@ fn mistColor(ray: vec3f) -> vec3f {
     let halo: f32 = pow(max(0.0,dot(ray,lightningDir())),7.0);
     flash = vec3f(0.64,0.78,1.0)*u.weather.w*(0.044+0.25*halo);
   }
-  return mix(salt,squall,u.weather.z)*duskScale() + flash;
+  let elevation: f32 = smoothstep(.016,.17,ray.y);
+  let storm: vec3f = mix(vec3f(.068,.104,.117),vec3f(.021,.038,.054),elevation)+vec3f(.082,.068,.044)*rim;
+  return mix(mix(salt,squall,u.weather.z),storm,stormForce())*duskScale() + flash;
 }
 
 fn airOpacity(dist: f32) -> f32 {
@@ -57,7 +83,7 @@ fn weatherSky(ray: vec3f, clear: vec3f, blur: f32) -> vec3f {
   // edges down at the horizon avoids singularities and angular seams.
   let y: f32 = max(0.0,ray.y);
   let path: f32 = 1.0/(y+0.105);
-  let drift: vec2f = vec2f(7.5,3.6)*u.eye.w;
+  let drift: vec2f = mix(vec2f(7.5,3.6),vec2f(8.5,12.7),stormForce())*u.eye.w;
   let upper: vec2f = (u.eye.xz-drift)*0.00022 + ray.xz*(0.137*path);
   let lower: vec2f = (u.eye.xz-0.78*drift)*0.00054 + ray.xz*(0.193*path);
   let lod: f32 = max(0.0,0.39*path-0.78) + blur*0.64;
@@ -87,7 +113,26 @@ fn weatherSky(ray: vec3f, clear: vec3f, blur: f32) -> vec3f {
   let mist: vec3f = mistColor(ray);
   let skyline: f32 = exp(-y*(8.0-4.8*fog));
   let cover: f32 = smoothstep(0.0,1.0,clouds+(density-0.5)*clouds*(1.0-clouds)*2.85);
-  let deck: vec3f = mix(underside+flash,mist,skyline);
+  var deck: vec3f = mix(underside+flash,mist,skyline);
+  let gale: f32 = stormForce();
+  if (gale>0.0) {
+    // A low shelf cloud seen edge-on. Shafts of rain obscure the
+    // pale strip of daylight under its lip and continue into the mist.
+    let veilUV: vec2f = ray.xz*(.59+.067*y)-drift*.00033+vec2f(.28,.42)*y;
+    let veil: f32 = foamTexture(veilUV,1.2+blur).r;
+    let shaft: f32 = smoothstep(.28,.71,veil+.19*(density-.5));
+    let height: f32 = y-.104-.107*(density-.48)-.037*(veil-.5)+.03*ray.x;
+    let sill: f32 = 1.0-smoothstep(-.048,.009,height);
+    let fringe: f32 = exp(-abs(height+.012)*63.0);
+    let gap: vec3f = mix(vec3f(.40,.33,.22),vec3f(.058,.092,.102),shaft);
+    let scud: vec3f = underside*vec3f(.29,.4,.47)+vec3f(.033,.041,.052)*fringe;
+    let backlight: vec3f = mix(mist,mix(scud,gap,sill),smoothstep(.0,.066,y));
+    var front: vec3f = backlight+flash*(.66+.68*shaft);
+    if (blur<.5 && u.weather.w>.015) {
+      front += vec3f(.66,.8,1.0)*lightningBolt(ray)*smoothstep(.08,.31,u.weather.w)*4.2;
+    }
+    deck = mix(deck,front,gale);
+  }
   let daylight: vec3f = mix(clear,deck*duskScale(),cover);
   return mix(daylight,mist,fog*(0.47+0.53*skyline));
 }
