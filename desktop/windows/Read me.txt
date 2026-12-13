@@ -1,16 +1,12 @@
-TIDAL - SOUTH QUAY SHRIMP TRAWLER
+TIDAL - CRUISE AND FISHING
 
 Play offline on Windows
 
 1. Right-click the ZIP and choose Extract All.
 2. Open the extracted folder. Double-click Tidal.html to play immediately.
-   A recent Microsoft Edge or Google Chrome with graphics acceleration
-   enabled is recommended. Press P in the game to see whether your
-   browser is using WebGPU or WebGL2. Either works. If the water looks
-   choppy, try a smaller window (about 1280 x 720).
-
-Keep about 20 MB free while extracting and installing. Only Tidal.html
-is needed to play offline. The ZIP includes the MIT license.
+   If asked which app to use, choose Microsoft Edge or Google Chrome.
+3. Hold W for a second and let go. Steer with A and D. Press Space to stop.
+   If the boat responds slowly, try a smaller window. Press B for sound.
 
 Optional desktop icon
 
@@ -18,15 +14,12 @@ Double-click Install Tidal.cmd in the extracted folder. Then double-click
 Tidal on your desktop. The shortcut opens a game window using Edge or
 Chrome where available. Otherwise it uses your default HTML app.
 
-The installer uses built-in Windows PowerShell to copy Tidal.html and
-Tidal.ico into your account's local app folder and create one desktop
-shortcut. It needs no administrator privileges, internet or sign-in.
-If your computer blocks the installer, open Tidal.html directly.
-The shortcut is optional. Leave your Windows security settings on.
+If you already have a shortcut, follow the update steps below.
+If Windows blocks the installer, open Tidal.html directly.
 
 Controls
 
-T           Set the trawl, haul or open the market while moored
+T           Switch to Fishing, then set or haul the net, or open the office
 G           Field guide
 H           Mark South Quay
 E           Moor or cast off
@@ -43,14 +36,20 @@ B           Sound on or off
 F           Fullscreen
 Esc or P    Pause and settings
 
-Press T to start a tow at South Bank. Watch for amber marks on the
+Start in Cruise and explore freely without fuel costs or damage. Choose
+Fishing at the top left to start a separate trip. Switching modes pauses
+the other boat. The first sale hides the tips. Click Tips to see them again.
+
+In Fishing, press T to start a tow at South Bank. Watch for amber marks on the
 sounder and check the net after 30 to 60 seconds. Press T again to haul.
 The boat keeps its throttle after you release the key. Return to the pier
-and brake below 4 knots within 12 metres. Press E, then T to sell the
-catch and repair the hull. Close the market and press E to cast off.
+and slow below 4 knots within 12 metres of it. Press E, then T to sell the
+catch, buy fuel and repair the hull. Close the office and press E to cast off.
 
-Your first goal is to earn 250 pounds. The browser saves sales locally
-when available. A wreck or a restart loses the unsold catch.
+You start with 50 pounds and 24 litres of fuel. Aim for 250 pounds in sales.
+Diesel costs 1.50 pounds per litre. A tow is available if you run out.
+The browser saves sales, cash and fuel locally when available. Closing
+the game, wrecking or restarting the trip loses the unsold catch.
 
 Updates and removal
 

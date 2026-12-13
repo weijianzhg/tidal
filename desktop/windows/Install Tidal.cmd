@@ -40,7 +40,7 @@ echo Installing Tidal for your Windows account...
   "  } else { $shortcut.TargetPath = $game };" ^
   "  $shortcut.IconLocation = $icon + ',0';" ^
   "  $shortcut.WorkingDirectory = $folder;" ^
-  "  $shortcut.Description = 'Play Tidal - The Five Isles offline';" ^
+  "  $shortcut.Description = 'Play Tidal - Cruise and Fishing offline';" ^
   "  $shortcut.Save();" ^
   "  if (![IO.File]::Exists($link)) { throw 'Windows could not save the shortcut. Open Tidal.html to play.' };" ^
   "  Write-Host 'Ready. Double-click Tidal on your desktop to play.';" ^
