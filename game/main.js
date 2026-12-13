@@ -2,16 +2,30 @@ const params=new URLSearchParams(location.search);
 let canvas=document.querySelector('#ocean');
 const status=document.querySelector('#status');
 const defaults={orbit:0.17,pitch:-0.127,zoom:1};
-const game=newVoyage(true);
+const ledgerKey='tidal.south-quay.sales.v1';
+function readLedger(){
+  try{return account(JSON.parse(localStorage.getItem(ledgerKey)))}catch{return account()}
+}
+function saveLedger(){
+  try{localStorage.setItem(ledgerKey,JSON.stringify(game.fish.bank));return true}catch{return false}
+}
+const game=newTrip(readLedger());
+function syncLedger(){
+  // Another game window may have sold a catch since this voyage started.
+  const latest=readLedger();
+  if(latest.cash>game.fish.bank.cash)game.fish.bank=latest;
+}
+addEventListener('storage',e=>{if(e.key===ledgerKey)syncLedger()});
 const helm={up:false,down:false,left:false,right:false,stop:false};
 const view={...defaults,deck:false,dialog:'',sound:false,dusk:false};
 const audio=createAmbience();
 const frameData=new Float32Array(frameSize);
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
-let clock=0;
+let clock=0,seaSpectrum;
 function simulate(){
   const now=performance.now();
-  if(clock && !document.hidden && !view.dialog && !shot) advanceVoyage(game,helm,clamp((now-clock)*0.001,0,0.32));
+  game.fish.dusk=view.dusk;
+  if(clock && !document.hidden && !view.dialog && !shot) advanceVoyage(game,helm,clamp((now-clock)*0.001,0,0.32),seaSpectrum);
   clock=now;
 }
 const shot=params.has('t');
@@ -19,7 +33,7 @@ if(shot) game.time=clamp(Number(params.get('t'))||0,0,36000);
 if(Object.hasOwn(conditions,params.get('weather'))) changeWeather(game,params.get('weather'),true);
 if(params.get('camera')==='deck') view.deck=true;
 if(params.has('yaw')) game.yaw=Number(params.get('yaw'))||0;
-const camera={...defaults,follow:game.yaw,roll:0,pitchHull:0,y:0,port:0,starboard:0,dusk:0};
+const camera={...defaults,follow:game.yaw,roll:0,pitchHull:0,y:0,port:0,starboard:0,dusk:0,winch:0,close:0};
 
 function cameraFrame(spectrum,N,w,h,dt,initial) {
   const {sin,cos}=Math;
@@ -34,9 +48,14 @@ function cameraFrame(spectrum,N,w,h,dt,initial) {
     camera[key]+=(goal-camera[key])*(initial?1:1-Math.exp(-rate*dt));
     return camera[key];
   };
-  const y=smooth('y',(fore.height+center.height*2+back.height)*0.25-0.056+0.010*Math.abs(speed),9);
+  const f=game.fish, wreck=f.wreck;
+  const tip=t=>t*t*(3-2*t);
+  const fall=wreck?tip(clamp(wreck.time/3.2,0,1)):0;
+  const y=smooth('y',(fore.height+center.height*2+back.height)*.25-.056+.010*Math.abs(speed)
+    -.09*f.hold/holdLimit-fall*(wreck?.reason==='Hull breached'?2.9:.69),9);
   const trim=smooth('pitchHull',(fore.height-back.height)/7.4+0.003*speed,6);
-  const heel=smooth('roll',clamp((center.dx*cy+center.dz*sy)*0.82-0.022*speed*turn,-0.19,0.19),5.6);
+  const normalRoll=clamp(clamp((center.dx*cy+center.dz*sy)*.82-.022*speed*turn,-.19,.19)+f.list+f.roll,-1.14,1.14);
+  const heel=smooth('roll',wreck?normalRoll*(1-fall)+wreck.sign*fall*(wreck.reason==='Hull breached' ? .98 : 2.93):normalRoll,8);
   const sp=sin(trim),cp=cos(trim),sr=sin(heel),cr=cos(heel);
   const beam=[cy*cr-sy*sp*sr,cp*sr,sy*cr+cy*sp*sr];
   const mast=[-cy*sr-sy*sp*cr,cp*cr,-sy*sr+cy*sp*cr];
@@ -52,22 +71,26 @@ function cameraFrame(spectrum,N,w,h,dt,initial) {
   }
   const nearPier=clamp((55-distanceTo(game,harbour))/35,0,1);
   const restingOrbit=defaults.orbit-(defaults.orbit+.075)*nearPier*nearPier*(3-2*nearPier);
-  const offset=view.deck?0:restingOrbit*(1-clamp(Math.abs(speed)/10,0,1))*clamp((w/h-.38)*1.9,.28,1);
+  const working=['setting','haul','empty'].includes(f.phase);
+  const winch=smooth('winch',working&&!reduceMotion.matches?1:0,2.3);
+  const lifting=f.phase==='haul'?tip(clamp(1-f.wire/.41,0,1)):f.phase==='empty'?1-tip(clamp((f.timer-2.51)/1.21,0,1)):0;
+  const close=smooth('close',!view.deck&&!reduceMotion.matches?lifting:0,3.36);
+  const offset=view.deck?0:restingOrbit*(1-clamp(Math.abs(speed)/10,0,1))*clamp((w/h-.38)*1.9,.28,1)+winch*.51;
   const orbit=smooth('orbit',view.orbit-defaults.orbit+offset,9);
   const pitch=smooth('pitch',view.pitch,10);
   const zoom=smooth('zoom',view.zoom,10);
   const follow=smooth('follow',yaw,5.75);
   let eye,pan,tilt,roll;
-  if(view.deck) {
+  if(view.deck&&!wreck) {
     eye=mast.map((v,i)=>[x,y,z][i]+v*2.72-aft[i]*2.28);
     pan=yaw+orbit;
     tilt=pitch-0.092+trim*0.8;
     roll=heel*0.7;
   } else {
-    pan=follow+orbit;
+    pan=follow+orbit+.47*close;
     const distance=(17.8+Math.max(0,1.18-w/h)*4.9)/zoom;
     // Increase elevation while pitching downward so the ship remains framed.
-    tilt=pitch;
+    tilt=pitch-.20*winch-.085*close;
     let arm=distance*Math.cos(pitch+0.10);
     for(const isle of islands){
       if(distanceTo(game,isle)>isle.radius*1.10+arm+4)continue;
@@ -79,11 +102,15 @@ function cameraFrame(spectrum,N,w,h,dt,initial) {
       const cx=x-sin(pan)*d,cz=z+cos(pan)*d;
       if(coastZ(cx)-cz<1.6){arm=d;break;}
     }
-    eye=[x-sin(pan)*arm,y*0.68+2.49+arm*(0.033-Math.tan(pitch)),z+cos(pan)*arm];
-    roll=0.20*heel;
+    // Move the camera's point of interest aft from the wheelhouse to the
+    // sorting box, keeping the descending bag clear of the foreground rail.
+    arm+=(4.68+Math.max(0,1.25-w/h)*2.3-arm)*close;
+    const pivot=close*(4.09+1.65*overboard(f));
+    eye=[x-sy*pivot-sin(pan)*arm,(wreck?0:y*.68)+2.49-.49*close+arm*(.033-Math.tan(tilt)),z+cy*pivot+cos(pan)*arm];
+    roll=clamp(.20*heel,-.085,.085)*(1-fall);
   }
   const s=sin(pan),c=cos(pan),s2=sin(tilt),c2=cos(tilt),ss=sin(roll),cc=cos(roll);
-  const room=view.deck?1/zoom:clamp(13.9/Math.hypot(eye[0]-x,eye[2]-z),1,1.74);
+  const room=view.deck&&!wreck?1/zoom:1+(1-close)*(clamp(13.9/Math.hypot(eye[0]-x,eye[2]-z),1,1.74)-1);
   const tanY=clamp(0.81*h/w,0.435,0.78)*room;
   frameData.set([
     ...eye,time,
@@ -135,6 +162,7 @@ async function start(){
   }));
   const world=createWorld(islands);
   const {device,N,spectrum,render}=await initGraphics(assets,world);
+  seaSpectrum=spectrum;
   const animate=createEncounters(),spray=createSpray();
   const vertices=new Float32Array(animalCapacity);
   let used=0;
@@ -166,6 +194,8 @@ async function start(){
     used=0;
     const ambient=animate(game,wildlife,frameData,spectrum);
     mooringLines(game,wildlife,frameData);
+    ambient.trawl=drawTrawl(game,wildlife,frameData);
+    if(used>vertices.length)throw Error('Animated mesh buffer exceeded');
     ambient.impact=Math.max(frameData[35],frameData[39]);
     const drops=spray(game,frameData,ambient);
     audio.update(game.time,game.sky.waves,height,game.speed,game.sky.rain,ambient);
@@ -199,7 +229,7 @@ async function start(){
   if(shot){
     window.tidalRenderAt=async seconds=>{
       const span=seconds-game.time;
-      if(span>0 && span<1) advanceVoyage(game,helm,span);
+      if(span>0 && span<1) advanceVoyage(game,helm,span,spectrum);
       else {
         game.time=seconds;
         game.sky.flash=lightningAt(seconds,game.sky.rain);

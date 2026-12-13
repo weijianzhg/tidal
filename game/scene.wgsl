@@ -141,7 +141,7 @@ fn wavePosition(q: vec2f) -> vec3f {
     let localY: f32 = dot(rel,u.mast.xyz);
     let bow: f32 = shoulder(side,aft).x;
     // Keep heavy crests outside the gunwales even when pitching into a wave.
-    p.y += mix(clamp(localY+bow,-0.51,0.53)-localY,bow,smoothstep(-0.27,0.48,gap));
+    p.y += mix(clamp(localY+bow,-0.51,0.53)-localY,bow,smoothstep(-0.27,0.48,gap))*smoothstep(.53,.87,u.mast.y);
   }
   if(u.splash.z>0.0 && u.surfacing.y>0.0 && u.surfacing.y<5.0){
     let ring: f32 = length(p.xz-u.splash.xy)-1.6-2.9*u.surfacing.y;

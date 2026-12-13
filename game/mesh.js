@@ -1,4 +1,4 @@
-const animalCapacity=4480*33, sprayCapacity=3072*6, frameSize=152;
+export const animalCapacity=15500*33, sprayCapacity=3328*6, frameSize=152;
 
 // Interleaved triangle list. Flat faces preserve hard chines and rocky outcrops.
 export function geometry(data,moving=0) {

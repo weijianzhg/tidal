@@ -57,7 +57,65 @@ function setupGame(redraw){
       rain.stroke();
     }
   }
+  const trace=$('echo').getContext('2d');
+  let previousPing=-1,previousAction='',showBanks=true;
+  function drawSounder(f){
+    if(previousPing===f.nextEcho)return;
+    previousPing=f.nextEcho;
+    const g=trace;
+    g.clearRect(0,0,320,94);
+    g.fillStyle='#031623';g.fillRect(0,0,320,94);
+    g.fillStyle='#87d5ce29';
+    for(let i=1;i<4;i++)g.fillRect(0,20*i,320,1);
+    const ticks=f.echo.length;
+    f.echo.forEach(([depth,mark,rock],i)=>{
+      const x=320-(ticks-i)*5.53,h=17+depth*2.26;
+      g.fillStyle=rock?'#74564c':'#124155';g.fillRect(x,h,6,95-h);
+      g.fillStyle=rock?'#eb9963':'#67cfbd';g.fillRect(x,h,6,3.4);
+      g.fillStyle='#65a39b99';g.fillRect(x,h+6,6,2);
+      for(let j=0;j<mark*12-.45;j++){
+        g.fillStyle=j%3?'#f0a653':'#ffe2a1';
+        const a=(f.nextEcho-.35*(ticks-i))*33+j*73;
+        g.fillRect(x+2+2*Math.sin(a),h-4-(1+Math.cos(a*1.31))*(2+mark*8),3.4,2.4);
+      }
+    });
+    $('depth').textContent=f.depth.toFixed(1)+' m';
+    $('sediment').textContent=f.bed;
+    $('activity').textContent=f.mark>.53?'Strong':f.mark>.19?'Fair':f.mark>.04?'Faint':'Quiet';
+    $('activity').style.color=f.mark>.19?'var(--gold)':'var(--aqua)';
+  }
+  function fishingHUD(){
+    const f=game.fish,w=f.wreck,atPier=game.mooring?.t===1;
+    const ready=f.phase==='stowed',towing=f.phase==='tow';
+    const task=atPier?'Market':ready?'Set trawl':towing?'Haul net':f.phase==='setting'?'Setting…':f.phase==='haul'?'Hauling…':f.net>=.05?'Unloading…':'Stowing…';
+    if(previousAction!==task){
+      $('trawl').innerHTML=(touch||!ready&&!towing?'':'<kbd>T</kbd>')+task;
+      previousAction=task;
+    }
+    $('trawl').hidden=!!game.mooring&&!atPier||!atPier&&ready&&dockState(game)!=='';
+    $('trawl').disabled=!!w||!ready&&!towing||!!game.mooring&&!atPier;
+    $('homePort').hidden=!!w||!!game.mooring||dockState(game)!==''||game.target===islands.length;
+    $('balance').textContent=money(f.bank.cash)+(f.bank.cash<firstGoal?' / £250':' earned');
+    $('integrity').textContent='Hull '+f.hull+'%';
+    $('integrity').style.color=f.hull<55?'#ffae82':'';
+    $('cargo').textContent='Hold '+f.hold.toFixed(1)+' / '+holdLimit+' kg';
+    $('holdBar').style.width=(100*(f.net+f.hold)/holdLimit)+'%';
+    $('netWeight').textContent=ready?atPier?money(f.rate)+'/kg':f.hold?money(catchValue(f)):'Net ready':'Net '+weight(f.net);
+    $('sensor').textContent=towing?'Net · '+Math.floor(f.haulTime)+' s':'Sounder';
+    drawSounder(f);
+    const alert=w?'':f.peril>.10?'Roll risk '+Math.round(f.peril*100)+'% · Haul, slow down and steer 326° or 146°':
+      towing&&(game.speed*knots<1.4||game.speed*knots>3.65)?'Adjust throttle · Tow at 2–3 kn':
+      !atPier&&game.weather==='auto'&&game.cycle===1&&game.forecast<16?'Squall in '+Math.ceil(game.forecast)+' s · Watch for beam seas':
+      !atPier&&f.hull<45?'Hull damaged · Return to South Quay for repairs':'';
+    $('warning').hidden=!alert;$('warning').textContent=alert;
+    if(w){
+      $('message').classList.remove('on');
+      $('work').hidden=true;
+      if(w.time>4.1&&!view.dialog)dialog('loss');
+    }
+  }
   function update(){
+    fishingHUD();
     const dest=destinations[game.target];
     const dock=dockState(game);
     if(dock!==lastDock){
@@ -68,7 +126,8 @@ function setupGame(redraw){
       lastDock=dock;
     }
     $('place').textContent=dest?dest.name:game.mooring?'South Quay':'Free sailing';
-    $('distance').textContent=(dest?Math.max(0,Math.ceil(toCoast(game,dest)))+' m  ·  ':'')+game.visited.size+' / 5 explored';
+    $('distance').textContent=(dest?Math.max(0,Math.ceil(toCoast(game,dest)))+' m  ·  ':'')+
+      (dest?.kind==='ground'?dest.bed:dest===harbour?'Mainland pier':game.visited.size+' / 5 explored');
     $('speed').textContent=(Math.abs(game.speed)*1.94384).toFixed(1);
     const fraction=game.throttle;
     $('gear').textContent=game.mooring?(game.mooring.t<1?'Mooring':'Moored'):fraction<0?'Reverse':'Throttle';
@@ -94,22 +153,65 @@ function setupGame(redraw){
     game.target=i;
     dialog('');
     const dest=destinations[i];
-    notify(dest.name,'Course set · '+headingText(bearing(game,dest))+' · '+Math.ceil(toCoast(game,dest))+(dest===harbour?' m to pier':' m to shore'),2.2);
+    notify(dest.name,'Course set · '+headingText(bearing(game,dest))+' · '+Math.ceil(toCoast(game,dest))+(dest===harbour?' m to pier':dest.kind==='ground'?' m to bank':' m to shore'),2.2);
   }
   function showRoutes(){
     $('progress').textContent='Nautical chart · '+game.visited.size+' / 5 explored';
     large.draw(game);
-    $('routes').replaceChildren(...destinations.map((isle,i)=>{
+    $('banks').setAttribute('aria-pressed',String(showBanks));
+    $('isles').setAttribute('aria-pressed',String(!showBanks));
+    const choices=[harbour,...(showBanks?grounds:islands)];
+    $('routes').replaceChildren(...choices.map(isle=>{
+      const i=destinations.indexOf(isle);
       const button=document.createElement('button');
       const visited=game.visited.has(i);
       button.className='row'+(visited?' visited':'');
       button.setAttribute('aria-pressed',String(i===game.target));
-      button.innerHTML='<em>'+(isle===harbour?'⚓':visited?icon('tick'):'0'+(i+1))+'</em><span><strong>'+isle.name+'</strong><small>'+
-        (isle===harbour?'Mainland · ':'')+Math.ceil(toCoast(game,isle))+' m · '+headingText(bearing(game,isle))+'</small></span>'+icon('right');
+      const bank=isle.kind==='ground';
+      const symbol=bank?String.fromCharCode(65+grounds.indexOf(isle)):isle===harbour?'⚓':visited?icon('tick'):'0'+(i+1);
+      button.innerHTML='<em>'+symbol+'</em><span><strong>'+isle.name+'</strong><small>'+
+        (isle===harbour?'Market · ':bank?isle.bed+' · ':'')+Math.ceil(toCoast(game,isle))+' m · '+headingText(bearing(game,isle))+'</small></span>'+icon('right');
       button.onclick=()=>selectRoute(i);
       return button;
     }));
   }
+  $('banks').onclick=()=>{showBanks=true;showRoutes()};
+  $('isles').onclick=()=>{showBanks=false;showRoutes()};
+  function market(note){
+    const f=game.fish,total=catchValue(f);
+    const rows=[['Brown shrimp',weight(f.hold)],[f.hold?'Price per kg':'Next price per kg',money(f.rate)],['Catch value',money(total)],
+      ['Lifetime landings',weight(f.bank.tenths/10)],['Balance',money(f.bank.cash)]];
+    $('receipt').innerHTML=rows.map(([name,value])=>'<div><span>'+name+'</span><b>'+value+'</b></div>').join('');
+    $('saleInfo').textContent=note||(f.hold?'Sell your whole catch at the current price.':'Bring back shrimp to make a sale.');
+    $('sell').disabled=!f.hold;
+    $('sell').textContent=f.hold?'Sell catch · '+money(total):'Hold empty';
+    $('repair').disabled=f.hull===100;
+    $('repair').textContent=f.hull===100?'Hull sound · 100%':'Repair hull · Free at the quay';
+  }
+  $('sell').onclick=()=>{
+    syncLedger();
+    const sale=sellCatch(game);
+    if(!sale)return;
+    const saved=saveLedger();
+    market((sale.goal?'£250 goal reached! ':'')+'Sold '+weight(sale.kg)+' for '+money(sale.paid)+'. '+(saved?'Earnings saved on this device.':'Storage unavailable. Earnings last for this session.'));
+    redraw();
+  };
+  $('repair').onclick=()=>{if(repairHull(game)){market('Hull repaired. Full engine power restored.');redraw()}};
+  $('book').onclick=$('fieldGuide').onclick=()=>dialog('guide');
+  $('homePort').onclick=()=>selectRoute(islands.length);
+  $('leave').onclick=$('guideDone').onclick=()=>dialog('');
+  function workGear(){
+    simulate();
+    if(game.fish.wreck)return;
+    if(game.mooring?.t===1)return dialog('market');
+    if(gearAction(game,islands)){
+      release();
+      message.classList.remove('on');
+      if(view.deck&&!reduceMotion.matches){view.deck=false;resetCamera()}
+    }
+    $('trawl').blur();redraw();
+  }
+  $('trawl').onclick=workGear;
   async function listen(){
     try{await audio.setEnabled(view.sound&&!document.hidden&&!view.dialog);}
     catch(e){view.sound=false;notify('Sound unavailable',e.message);}
@@ -121,15 +223,28 @@ function setupGame(redraw){
   }
   function dialog(which){
     simulate();
+    if(game.fish.wreck&&which!=='loss')return;
     weatherMenu(false);
     release();
     if(which && !view.dialog)lastFocus=document.activeElement;
     view.dialog=which;
     modal.hidden=!which;
     $('hud').inert=!!which;
-    $('chartPanel').hidden=which!=='chart';
-    $('pausePanel').hidden=which!=='pause';
-    if(which==='chart')showRoutes();
+    for(const name of ['chart','pause','guide','market','loss'])$(name+'Panel').hidden=which!==name;
+    if(which==='chart'){
+      showBanks=game.target<0||game.target>=islands.length;
+      showRoutes();
+    }
+    if(which==='market')market();
+    if(which==='guide'){
+      const f=game.fish;
+      $('goal').textContent=(f.bank.cash>=firstGoal?'First goal reached. Keep fishing for a new personal best.':'Earn £250 by selling shrimp at South Quay.')+' You have earned '+money(f.bank.cash)+' from '+f.bank.landings+' sales. Sales are saved locally. Unsold shrimp stay with this voyage.';
+    }
+    if(which==='loss'){
+      const w=game.fish.wreck;
+      $('reason').textContent=w.reason;
+      $('lost').textContent='Your crew was rescued. You lost '+weight(w.loss)+' of shrimp. Your '+money(game.fish.bank.cash)+' in earnings is safe. A repaired boat awaits you at the pier.';
+    }
     if(which==='pause'){
       confirmReset=false;
       $('graphics').textContent=canvas.dataset.renderer+' · '+canvas.width+' × '+canvas.height;
@@ -138,7 +253,10 @@ function setupGame(redraw){
       $('light').innerHTML=icon('clear')+(view.dusk?'Switch to daylight':'Switch to dusk')+' · L';
       $('full').innerHTML=icon('expand')+(document.fullscreenElement?'Exit full':'Fullscreen');
     }
-    if(which)$(which+'Panel').querySelector('.close').focus({preventScroll:true});
+    if(which){
+      $(which+'Panel').scrollTop=0;
+      $(which+'Panel').querySelector('.close, #rescue').focus({preventScroll:true});
+    }
     else lastFocus?.blur();
     listen();redraw();
   }
@@ -184,17 +302,30 @@ function setupGame(redraw){
   $('full').hidden=!document.fullscreenEnabled;
   $('full').onclick=fullscreen;
   $('resume').onclick=()=>dialog('');
-  $('restart').onclick=()=>{
-    if(!confirmReset){confirmReset=true;$('restart').textContent='Confirm new voyage';return}
-    Object.assign(game,newVoyage(true));
+  function fresh(rescue){
+    const state=newTrip(game.fish.bank);
+    if(rescue){
+      Object.assign(state,{x:harbour.x,z:harbour.z,yaw:0});
+      toggleMooring(state);
+      haulAlongside(state,20);
+      state.notices=[['Safe at South Quay','Cast off to start another trip']];
+    }
+    Object.assign(game,state);
+    $('work').hidden=false;previousPing=-1;
+    camera.roll=camera.winch=camera.close=camera.pitchHull=0;
     view.deck=false;resetCamera();camera.follow=game.yaw;
     message.classList.remove('on');dialog('');
+  }
+  $('rescue').onclick=()=>fresh(true);
+  $('restart').onclick=()=>{
+    if(!confirmReset){confirmReset=true;$('restart').textContent='Discard unsold catch and restart';return}
+    fresh(false);
   };
-  $('instructions').textContent=(touch?'Use the arrows to steer and set the throttle. Tap the square to stop.':'W / S set the throttle. A / D steer. Space brakes. C switches views. M opens the chart.')+' Drag to look around. Slow below 4 kn within 12 m of the South Quay pier. '+(touch?'Tap Moor or Cast off.':'Press E to moor or cast off.');
+  $('instructions').textContent=(touch?'Use the arrows to steer and set the throttle. Tap the square to stop.':'W / S set throttle. A / D steer. Space brakes. C switches views. M opens the chart.')+' Earn £250 selling shrimp. '+(touch?'Tap Set trawl to begin.':'T sets or hauls the net. H marks the harbour. E moors. T opens the market when moored.');
   for(const btn of modal.querySelectorAll('.close')){
     btn.innerHTML=icon('close');btn.onclick=()=>dialog('');
   }
-  modal.onclick=e=>{if(e.target===modal)dialog('')};
+  modal.onclick=e=>{if(e.target===modal&&view.dialog!=='loss')dialog('')};
   function brake(){game.throttle=0;game.brake=true;redraw();}
   $('stop').onclick=brake;
   function moor(){
@@ -219,6 +350,8 @@ function setupGame(redraw){
   addEventListener('keydown',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     const code=e.code;
+    if(game.fish.wreck)return;
+    if(code==='KeyG'&&!e.repeat){dialog(view.dialog==='guide'?'':'guide');return;}
     if(code==='Escape'||code==='KeyP'){
       if(e.repeat)return;
       if(!wx.hidden)weatherMenu(false);
@@ -235,6 +368,8 @@ function setupGame(redraw){
       if(code==='Space')brake();
     }else if(!e.repeat){
       if(code==='KeyE')moor();
+      if(code==='KeyT'&&!$('trawl').disabled)workGear();
+      if(code==='KeyH')selectRoute(islands.length);
       if(code==='KeyL')$('light').click();
       if(code==='KeyC')changeCamera();
       if(code==='KeyR')resetCamera();
@@ -279,5 +414,6 @@ function setupGame(redraw){
   canvas.ondblclick=resetCamera;
   canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-clamp(e.deltaY,-220,220)*0.0013));},{passive:false});
   $('hud').hidden=false;
+  if(!shot&&!game.fish.bank.landings)notify('Earn £250 at South Quay',touch?'Tap Set trawl to start fishing · Guide for tips':'Press T to set the trawl · G opens the guide',7);
   return {update};
 }

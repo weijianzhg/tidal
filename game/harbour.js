@@ -16,6 +16,7 @@ export function landingGap(x,z){
   return Math.min(coastZ(x)-z,pierGap(x,z));
 }
 export function dockState(s){
+  if(s.fish&&(s.fish.wreck||s.fish.phase!=='stowed'))return '';
   if(s.mooring) return s.mooring.t<1?'Securing lines':'Cast off';
   if(s.z<mainland.z-pier.length-22 || Math.abs(s.x-mainland.x)>30) return '';
   const gap=pierGap(s.x,s.z);
@@ -45,6 +46,12 @@ export function clearMainland(s){
   return hit;
 }
 export function toggleMooring(s){
+  if(s.fish?.wreck)return;
+  if(s.fish&&s.fish.phase!=='stowed'){
+    const towing=s.fish.phase==='tow'||s.fish.phase==='setting';
+    s.notices.push(['Trawl in use',towing?'Haul the net before mooring':'Wait for the crew to finish unloading']);
+    return;
+  }
   if(s.mooring){
     if(s.mooring.t<1)return;
     s.notices.push(['Lines released',Math.cos(s.yaw)<0?'Hold S to reverse away from the quay':'Hold W to sail out']);
@@ -85,7 +92,7 @@ export function haulAlongside(s,dt){
   clearMainland(s);
   if(m.t===1){
     s.x=m.x;s.z=m.z;
-    s.notices.push(['Moored at South Quay','Engine off · Cast off to sail again']);
+    s.notices.push(['Moored at South Quay',s.fish?'Open the market to sell shrimp and repair the hull':'Engine off · Cast off to sail again']);
   }
 }
 

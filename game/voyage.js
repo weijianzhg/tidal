@@ -1,6 +1,7 @@
 import {shoreRadius} from './islands.js';
 import {lightningAt} from './flash.js';
 import {harbour,clearMainland,haulAlongside} from './harbour.js';
+import {fishery,fishStep,groundImpact,grounds,chartSea} from './fishery.js';
 
 // World units are metres and seconds. North is -Z, angles clockwise from north.
 export const islands = [
@@ -10,7 +11,7 @@ export const islands = [
   {name:'The Narrows', x:-126,z:185,radius:49,height:32,kind:'arches',seed:351},
   {name:'Pine Haven', x:-315,z:-95,radius:60,height:24,kind:'pines',seed:495}
 ];
-export const destinations=[...islands,harbour];
+export const destinations=[...islands,harbour,...grounds];
 export const conditions = {
   clear:{name:'Clear',cloud:0,fog:0,rain:0,waves:0.92,wind:8},
   overcast:{name:'Overcast',cloud:0.86,fog:0.05,rain:0,waves:1.08,wind:13},
@@ -25,7 +26,7 @@ const headingText=a=>String(degrees(a)).padStart(3,'0')+'°';
 export const distanceTo=(boat,isle)=>Math.hypot(boat.x-isle.x,boat.z-isle.z);
 export const bearing=(boat,isle)=>Math.atan2(isle.x-boat.x,boat.z-isle.z);
 export function toCoast(boat,isle){
-  if(isle===harbour)return distanceTo(boat,isle);
+  if(isle===harbour||isle.kind==='ground')return distanceTo(boat,isle);
   const a=Math.atan2(boat.z-isle.z,boat.x-isle.x);
   return distanceTo(boat,isle)-shoreRadius(isle,a);
 }
@@ -38,6 +39,12 @@ export function newVoyage(fromQuay=false) {
     target:fromQuay?islands.length:0, visited:new Set(), notices:[], lastContact:-20, completed:false,
     track:[], nextSample:0
   };
+}
+export function newTrip(bank,seed){
+  const s=newVoyage();
+  Object.assign(s,{x:harbour.x,z:220,yaw:0,target:islands.length+1,fish:fishery(seed,bank)});
+  fishStep(s,0,islands);
+  return s;
 }
 export function condition(state){
   return state.weather==='auto'?weatherCycle[state.cycle]:state.weather;
@@ -90,7 +97,7 @@ function markArrival(s,i){
 }
 // Maintain the engine setting when the helmsman releases a throttle key.
 // Integrating in short steps keeps shoreline contacts stable at low frame rates.
-export function advanceVoyage(s, input, seconds){
+export function advanceVoyage(s, input, seconds, spectrum){
   let remaining=seconds;
   while(remaining>1e-7){
     const dt=Math.min(remaining,1/60);
@@ -103,6 +110,10 @@ export function advanceVoyage(s, input, seconds){
     s.elapsed+=dt;
     s.time+=dt;
     advanceWeather(s,dt);
+    if(s.fish){
+      fishStep(s,dt,islands,spectrum);
+      if(s.fish.wreck)continue;
+    }
     if(s.mooring){
       haulAlongside(s,dt);
       if(s.mooring.t===1 && s.target===islands.length) s.target=-1;
@@ -116,7 +127,10 @@ export function advanceVoyage(s, input, seconds){
       s.brake=false;
       s.throttle=clamp(s.throttle+dt*throttle*0.66,-0.36,1);
     }
-    const topSpeed=12.6-2.7*s.sky.rain;
+    const towing=s.fish&&s.fish.phase!=='stowed';
+    if(towing)s.throttle=['haul','empty'].includes(s.fish.phase)?0:clamp(s.throttle,0,1);
+    const power=s.fish?.hull<55 ? .51+s.fish.hull*.0089 : 1;
+    const topSpeed=towing?2.38:(12.6-2.7*s.sky.rain)*power;
     const goal=s.throttle*topSpeed;
     const accel=s.brake?6.7:(goal*s.speed<0 || Math.abs(goal)<Math.abs(s.speed)?3.3:2.35);
     s.speed+=clamp(goal-s.speed,-accel*dt,accel*dt);
@@ -124,7 +138,7 @@ export function advanceVoyage(s, input, seconds){
     const rudder=Number(input.right)-Number(input.left);
     s.rudder+=(rudder-s.rudder)*(1-Math.exp(-dt*6.2));
     const agility=0.33+0.24*Math.min(1,Math.abs(s.speed)/4)-0.12*Math.max(0,(s.speed-5)/7.6);
-    s.turn=s.rudder*agility;
+    s.turn=s.rudder*agility*(towing ? .58 : 1);
     s.yaw+=s.turn*dt;
     s.x+=Math.sin(s.yaw)*s.speed*dt;
     s.z-=Math.cos(s.yaw)*s.speed*dt;
@@ -141,16 +155,20 @@ export function advanceVoyage(s, input, seconds){
         contact='Shallow water';
       }
     }
-    const r=Math.hypot(s.x,s.z+60);
-    if(r>495){
-      s.x*=494.98/r;
-      s.z=(s.z+60)*494.98/r-60;
+    const {radius,centreZ}=chartSea;
+    const r=Math.hypot(s.x,s.z-centreZ);
+    if(r>radius){
+      s.x*=(radius-.02)/r;
+      s.z=(s.z-centreZ)*(radius-.02)/r+centreZ;
       contact='Chart boundary';
     }
     if(contact){
+      const impact=s.speed;
       s.blocked=Math.sign(s.speed);
       s.impactYaw=s.yaw;
       s.throttle=s.speed=0;
+      groundImpact(s,impact,contact);
+      if(s.fish&&(s.fish.wreck||s.elapsed===s.fish.lastHit))continue;
       if(s.elapsed-s.lastContact>4){
         if(contact!=='South Quay') s.notices.push([contact,'Turn or reverse to head back out']);
         s.lastContact=s.elapsed;

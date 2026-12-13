@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#091e29">
 <link rel="icon" href="data:,">
-<title>Tidal · The Five Isles — South Quay</title>
+<title>Tidal · South Quay — Shrimp Trawler</title>
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -138,10 +138,93 @@ h2{font-size:26px;font-weight:540;letter-spacing:-.04em}
   #forecast{max-height:calc(100dvh - 82px);overflow-y:auto;touch-action:pan-y}
   #modal section{padding:16px}#plot{margin-top:5px}#large{max-width:270px;justify-self:center}.row{padding:4px 9px}
 }
+/* Wheelhouse instruments and landing office */
+#book{border:var(--edge);background:#071e2bc2;border-radius:20px;padding:9px 13px;font-weight:550}
+#book svg{width:18px}
+#ledger{position:absolute;left:var(--pad);top:calc(var(--top) + 59px);display:flex;gap:10px;align-items:center;font-size:13px;padding:6px 10px;border-radius:8px;background:#041827a3}
+#ledger b{font-weight:620;color:var(--aqua)}
+#integrity{padding-left:10px;border-left:1px solid #ffffff60}
+#sounder{position:absolute;left:var(--pad);bottom:calc(var(--bottom) + 134px);width:184px;padding:11px 12px;background:#061e2ce0;border:var(--edge);border-radius:12px;box-shadow:0 3px 12px #03182124}
+#readout,#bottom{display:flex;justify-content:space-between;align-items:baseline}
+#readout{font-size:11px;color:#acd2dc;text-transform:uppercase;letter-spacing:.075em}
+#readout b{font-weight:560;font-size:14px;color:var(--white);text-transform:none;letter-spacing:0}
+#bottom{font-size:12px;color:#e4ece6}
+#activity{color:var(--aqua)}
+#echo{width:100%;height:47px;display:block;margin:6px 0}
+#work{position:absolute;bottom:calc(var(--bottom) + 49px);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:7px;white-space:nowrap}
+#catchLine{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:580;text-shadow:0 1px 4px #021424,0 1px 7px #021424}
+#fillTrack{display:block;width:74px;background:#ffffff42;border-radius:5px;overflow:hidden;height:5px}
+#holdBar{display:block;width:0;height:100%;background:var(--aqua)}
+#tasks{display:flex;gap:7px}
+#work button{height:43px;padding:0 14px;border-radius:12px;background:#082331ee;color:var(--white);border:var(--edge);font-size:14px;font-weight:580}
+#work button#trawl{color:#062833;background:#a4f1de;text-shadow:none;border-color:#defff9}
+#work button#trawl kbd{border-color:#0e4e5359;background:#0e4e5315}
+#work button:hover,#book:hover{filter:brightness(1.15)}
+#work button:disabled{opacity:.85;cursor:default}
+#work #dock{position:static;transform:none;border-color:var(--gold);color:var(--gold)}
+#work #dock:disabled{border:var(--edge);color:white}
+#warning{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--top) + 68px);text-align:center;max-width:92vw;width:max-content;padding:9px 15px;border-radius:9px;color:#fff4cc;background:#5e2a14ed;border:1px solid #fdba80a1;font-weight:570}
+#warning:not([hidden])~#message{top:29%}
+#modal #guidePanel{width:min(680px,100%)}
+#modal #marketPanel,#modal #lossPanel{width:min(448px,100%)}
+.chapter{display:grid;grid-template-columns:32px auto;gap:13px;padding:14px 0;border-bottom:var(--edge)}
+.chapter>span{color:var(--aqua);font-size:13px;letter-spacing:.07em;padding-top:3px}
+.chapter h3{font-size:16px;font-weight:570;margin:0 0 5px}
+.chapter p,.lede{color:#cadde0;font-size:14px;line-height:1.53}
+.chapter b{color:var(--white);font-weight:600}
+.lede{margin:16px 0}
+.notes{font-size:12px;line-height:1.6;color:#a4bfc7;margin:16px 0 0}
+.notes a{color:var(--aqua)}
+.primary,.secondary{border-radius:10px;width:100%;min-height:43px;font-weight:610;background:var(--gold);color:#132b38;margin-top:13px}
+.secondary{background:#ffffff12;color:var(--white);border:var(--edge)}
+.primary:disabled,.secondary:disabled{opacity:.58;cursor:default}
+#receipt{border-top:var(--edge);margin-top:19px}
+#receipt div{display:flex;justify-content:space-between;padding:11px 0;border-bottom:var(--edge);color:#bdd3da}
+#receipt b{color:var(--white);font-weight:600}
+#receipt div:last-child b{color:var(--aqua)}
+#chartTabs{display:flex;gap:4px;padding:3px;border-radius:10px;margin:10px 0;background:#061b28}
+#chartTabs button{padding:8px;border-radius:8px;flex:1;font-size:13px}
+#chartTabs button[aria-pressed=true]{background:#224855;color:var(--aqua)}
+#routes .row{padding:7px 10px}
+#routes{margin:4px 0}
+#sounder small{font-size:11px;color:#c5dedb}
+@media(max-width:970px){
+  #book span{display:none}#book{padding:10px}#work button{padding:0 11px;font-size:13px;gap:6px}
+  #sounder{width:160px;padding:9px}
+}
+@media(max-width:800px),(pointer:coarse){
+  #work{bottom:calc(var(--bottom) + 74px)}
+  #sounder{bottom:calc(var(--bottom) + 184px);width:145px}
+  #tasks kbd{display:none}#echo{height:30px}
+}
+@media(max-width:660px){
+  #ledger{top:calc(var(--top) + 101px);font-size:12px}
+  #sounder{bottom:calc(var(--bottom) + 245px);width:138px}
+  #work{bottom:calc(var(--bottom) + 61px)}
+  #mini{bottom:calc(var(--bottom) + 161px);width:103px}
+  #instruments{bottom:calc(var(--bottom) + 159px)}
+  #warning{top:calc(var(--top) + 134px);font-size:12px}
+  #message{top:26%}#warning:not([hidden])~#message{top:34%}
+  #work button{height:40px}#catchLine{font-size:12px}
+  #routes .row{padding:5px 8px}
+}
+@media(max-height:520px){
+  #ledger{top:calc(var(--top) + 50px)}
+  #work{bottom:calc(var(--bottom) + 59px)}
+  #sounder{bottom:calc(var(--bottom) + 155px);padding:6px 9px;width:145px}
+  #echo{display:none}#readout{font-size:9px}
+  #instruments{bottom:calc(var(--bottom) + 66px)}
+  #message{top:32%}#warning:not([hidden])~#message{opacity:0}
+}
+@media(max-height:520px) and (min-width:600px){
+  #work{bottom:var(--bottom)}
+  #mini{bottom:calc(var(--bottom) + 66px)}
+  #warning{top:calc(var(--top) + 46px);font-size:12px;max-width:48vw}
+}
 </style>
 </head>
 <body>
-<canvas id="ocean" aria-label="Drive the launch using W and S for throttle, A and D to steer, Space to stop, M for the chart."></canvas>
+<canvas id="ocean" aria-label="Shrimp trawler. W and S control throttle, A and D steer, Space stops, T operates the net and G opens the field guide."></canvas>
 <canvas id="rain" aria-hidden="true"></canvas>
 <div id="hud" hidden>
   <div id="shade"></div>
@@ -150,11 +233,26 @@ h2{font-size:26px;font-weight:540;letter-spacing:-.04em}
   </button>
   <canvas id="compass" width="900" height="130" aria-label="Heading and direction to destination"></canvas>
   <div id="topright">
+    <button id="book" aria-label="Field guide (G)" title="Field guide (G)"><svg viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg><span>Guide</span></button>
     <button id="weather" aria-label="Change weather" title="Change weather (V)" aria-expanded="false"></button>
     <button class="round" id="pause" title="Pause and settings (Esc)" aria-label="Pause"></button>
   </div>
+  <div id="ledger"><b id="balance"></b><span id="integrity"></span></div>
+  <div id="warning" role="alert" hidden></div>
   <div id="message" role="status"><b></b><small></small></div>
-  <button id="dock" hidden></button>
+  <aside id="sounder" aria-label="Simulated bottom sounder">
+    <div id="readout"><span id="sensor">Sounder</span><b id="depth"></b></div>
+    <canvas id="echo" width="320" height="94"></canvas>
+    <div id="bottom"><span id="sediment"></span><span id="activity"></span></div>
+  </aside>
+  <div id="work">
+    <div id="catchLine"><span id="cargo"></span><span id="fillTrack"><i id="holdBar"></i></span><span id="netWeight"></span></div>
+    <div id="tasks">
+      <button id="trawl"></button>
+      <button id="homePort" title="Set course for South Quay (H)"><kbd>H</kbd>Harbour</button>
+      <button id="dock" hidden></button>
+    </div>
+  </div>
   <div id="instruments">
     <div><span id="speed">0.0</span><span id="unit">kn</span></div>
     <div id="power"><span id="gear">Throttle</span><span id="throttle">0%</span></div>
@@ -179,8 +277,29 @@ h2{font-size:26px;font-weight:540;letter-spacing:-.04em}
     <header><div><p class="kicker" id="progress"></p><h2>The Five Isles</h2></div><button class="round close" aria-label="Close chart"></button></header>
     <div id="plot">
       <canvas id="large" aria-label="Select a destination on the chart or use the list"></canvas>
-      <div><p class="bodycopy">Sail within 38 m of each island to log a visit. Moor at the mainland pier below 4 kn.</p><div id="routes"></div></div>
+      <div><p class="bodycopy">Dashed areas show soft seabed. Shrimp move with the tide. Select a course and steer clear of land.</p>
+        <div id="chartTabs"><button id="banks">Grounds</button><button id="isles">Islands</button></div><div id="routes"></div></div>
     </div>
+  </section>
+  <section id="guidePanel" class="surf" role="dialog" aria-modal="true" aria-label="Shrimp fishing field guide" hidden>
+    <header><div><p class="kicker">South Quay · Field guide</p><h2>Fishing for brown shrimp</h2></div><button class="round close" aria-label="Close guide"></button></header>
+    <p class="lede" id="goal"></p>
+    <div class="chapter"><span>01</span><div><h3>Look for soft ground</h3><p>Brown shrimp bury themselves in sand and mud. In clear water they often come out to feed after dark. Try <b>L</b> for dusk. Open the chart with <b>M</b> and choose one of six banks. Amber marks above the bottom suggest activity. A quiet strip may give you an empty net. After each sale the tide changes and so do the best spots.</p></div></div>
+    <div class="chapter"><span>02</span><div><h3>Make a steady tow</h3><p>Start at South Bank. Press <b>T</b> below 6 kn to lower the beam trawl. Its rollers follow the bottom and the mesh tapers into a catch bag. The engine sets a towing speed. Aim for <b>2–3 kn</b> and steer gently. The net samples the seabed 27 m behind you. Check the weight after 30 seconds, then press <b>T</b> again to haul.</p></div></div>
+    <div class="chapter"><span>03</span><div><h3>Watch the weather and hull</h3><p>Hard impacts damage the hull. Squalls are most dangerous when waves hit the side, especially with gear out or a heavy catch. When the roll warning appears, haul, slow down and steer towards <b>326° or 146°</b> in this game. A wreck costs the unsold catch. Money from earlier sales stays in your account.</p></div></div>
+    <div class="chapter"><span>04</span><div><h3>Land your catch</h3><p>After hauling, <b>H</b> marks the harbour. Use <b>W / S</b> for throttle, <b>A / D</b> to steer and <b>Space</b> to brake. Get within 12 m of the pier below 4 kn. Press <b>E</b> to moor, then <b>T</b> for the market. Sell the shrimp, repair the hull and cast off with <b>E</b>. Reverse with <b>S</b> if you face the quay.</p></div></div>
+    <p class="notes">Depths, sounder marks, prices, catches and handling are simulated. This guide covers the game. Background reading online · <a target="_blank" rel="noopener noreferrer" href="https://www.marlin.ac.uk/species/detail/2031">MarLIN on brown shrimp</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.seafish.org/responsible-sourcing/fishing-gear-database/gear/beam-trawl-shrimp-beam-trawl/">Seafish on beam trawls</a></p>
+    <button id="guideDone" class="primary">Back to the boat</button>
+  </section>
+  <section id="marketPanel" class="surf" role="dialog" aria-modal="true" aria-label="South Quay market" hidden>
+    <header><div><p class="kicker">South Quay · Landing office</p><h2>Fish market</h2></div><button class="round close" aria-label="Close market"></button></header>
+    <div id="receipt"></div><p class="lede" role="status" id="saleInfo"></p>
+    <button id="sell" class="primary"></button><button id="repair" class="secondary"></button>
+    <button id="leave" class="secondary">Back to the pier</button>
+  </section>
+  <section id="lossPanel" class="surf" role="dialog" aria-modal="true" aria-label="Rescue" hidden>
+    <p class="kicker">South Quay · Rescue report</p><h2 id="reason"></h2>
+    <p class="lede" id="lost"></p><button id="rescue" class="primary">Return to South Quay</button>
   </section>
   <section id="pausePanel" class="surf" role="dialog" aria-modal="true" aria-label="Pause menu" hidden>
     <header><div><p class="kicker">Tidal · The Five Isles</p><h2>Voyage paused</h2></div><button class="round close" aria-label="Close menu"></button></header>
@@ -189,6 +308,7 @@ h2{font-size:26px;font-weight:540;letter-spacing:-.04em}
       <button class="item" id="audio"></button><button class="item" id="switch"></button>
       <button class="item" id="full"></button><button class="item" id="toggleChart"></button>
       <button class="item" id="light"></button>
+      <button class="item" id="fieldGuide" style="grid-column:1/-1">Fishing guide · G</button>
     </div>
     <button id="resume">Resume voyage</button>
     <button id="restart">Start over</button>
@@ -197,7 +317,7 @@ h2{font-size:26px;font-weight:540;letter-spacing:-.04em}
 </div>
 <div id="status" role="status">
   <svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="20"/><path d="M29 9 18 19l-3 16 11-10Z"/><path d="m29 9-3 16-8-6Z" fill="currentColor"/></svg>
-  <h1>TIDAL</h1><span>Charting the Five Isles…</span>
+  <h1>TIDAL</h1><span>Rigging the shrimp trawler…</span>
 </div>
 <!-- bundle -->
 </body></html>

@@ -1,16 +1,32 @@
-# Tidal · The Five Isles
+# Tidal · South Quay — Shrimp Trawler
 
-## South Quay local edition
+Earn your first **£250** bringing brown shrimp back to the mainland. The six fishing grounds change with the tide. A good tow can fill the hold, but a squall or a hard landing can cost the entire catch. You can keep fishing after reaching the goal or explore the original five islands.
 
-This checkout includes the mainland and its harbour. Run `node build.mjs` and open **index.html** to play this version offline. The original release links below still point to the upstream game.
+![Hauling the trawl at South Bank](Shrimp%20trawler.png)
 
-You start facing South Quay, 119 m from the berth. Hold **W** briefly and release it. Use **Space** to brake as you reach the pier. Below 4 kn and within 12 m of either side, press **E** or select **Moor**. The boat aligns with the pier and ties up. Press **E** or select **Cast off** to release the lines. Use **S** to back away if the bow faces land.
+## Play this branch
 
-Press **L** to switch between daylight and dusk or choose the lighting in the pause menu. Press **M** to set a course to South Quay or any island. The mainland is a separate harbour and the five islands still count towards the original exploration challenge.
+Run `node build.mjs` in this checkout and open **index.html** in Edge or Chrome. The entire game runs offline from this file. The downloads on the original release page contain the earlier exploration game. The [mainland-harbour branch](https://github.com/weijianzhg/tidal/tree/mainland-harbour) preserves the harbour version before fishing.
 
-Run `node --test *.test.mjs` to include the docking and coastal navigation tests.
+### Your first landing
 
-## Original release
+1. You start just off South Quay pointing towards South Bank. Press **T** to set the trawl. The boat settles at about 2.7 kn. Watch the sounder for amber marks as the net passes over sand and mud 27 m astern.
+2. Check the net weight after 30–60 seconds. Press **T** to stop, winch in the gear and tip the catch into the box. The hold takes 60 kg. A full hold triggers an automatic haul.
+3. A successful haul marks South Quay on the compass. Steer there with **A / D** and adjust the throttle with **W / S**. The throttle stays where you leave it. If you went straight out, you can also reverse straight back with **S**. Use **Space** to brake.
+4. Within 12 m of either side of the pier and below 4 kn, press **E** to moor. Press **T** to open the market and select **Sell catch**. Repair any damage for free. Close the market and press **E** to cast off.
+
+Sales, total weight landed and earnings are saved in local browser storage when available. Use the same file path and browser profile to keep your balance. Reloading, restarting or losing the vessel discards the unsold catch.
+
+### Find the next tow
+
+Open the field guide with **G** or the chart with **M**. A bank on the chart marks suitable bottom. The best patches drift and thin out as you fish, and some banks can be empty. A new tide after each sale redistributes the shrimp. Try dusk with **L**. Press **H** to mark the harbour at any time.
+
+Hard impacts damage the hull and can sink the boat. In squalls a loaded boat taking waves on its side can capsize. Watch the roll warning, haul the gear, slow down and follow the suggested game headings. **V** opens weather controls. **C** changes camera, **B** toggles sound and **P** pauses.
+
+The guide draws on [MarLIN's brown shrimp profile](https://www.marlin.ac.uk/species/detail/2031) and [Seafish's shrimp beam trawl description](https://www.seafish.org/responsible-sourcing/fishing-gear-database/gear/beam-trawl-shrimp-beam-trawl/). The sounder, geography, weather response, catches and prices are simplified for play.
+
+<details>
+<summary>Original exploration release and installer instructions</summary>
 
 Pilot an 11-metre launch through a chain of five islands. Follow the lighthouse, steer through a squall, or cut the engine and watch for humpbacks.
 
@@ -89,13 +105,15 @@ On a touchscreen, steer on the left, control the engine on the right and pinch t
 
 **Windows shortcut** — close Tidal. Press **Windows + R**, enter `%LOCALAPPDATA%\Tidal - The Five Isles` and press **Enter**. Replace **Tidal.html** there to update. The installer leaves existing files alone. To uninstall, delete **Tidal.html** and **Tidal.ico** in that folder, remove the empty folder, then delete the desktop shortcut.
 
+</details>
+
 ## Build from source
 
 For development, use Node.js 22.23 or later. The game has no npm dependencies. From the repository folder run
 
 ```sh
 node build.mjs
-node --test ocean.test.mjs game.test.mjs wildlife.test.mjs harbour.test.mjs
+node --test *.test.mjs
 ```
 
 Open the generated **index.html** in a browser. The release file **Tidal.html** is the same file renamed. On Ubuntu, `node desktop/package-windows.mjs` rebuilds the game and creates the Windows ZIP using `gdk-pixbuf-thumbnailer` and `zip`.

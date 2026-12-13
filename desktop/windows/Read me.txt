@@ -1,4 +1,4 @@
-TIDAL - THE FIVE ISLES
+TIDAL - SOUTH QUAY SHRIMP TRAWLER
 
 Play offline on Windows
 
@@ -26,6 +26,11 @@ The shortcut is optional. Leave your Windows security settings on.
 
 Controls
 
+T           Set the trawl, haul or open the market while moored
+G           Field guide
+H           Mark South Quay
+E           Moor or cast off
+L           Switch between daylight and dusk
 W / S       Increase throttle or slow down and reverse
 A / D       Steer left or right
 Space       Stop
@@ -38,8 +43,14 @@ B           Sound on or off
 F           Fullscreen
 Esc or P    Pause and settings
 
-The boat keeps its throttle after you release the key. Steer close to
-each of the five islands to discover it. Refreshing starts a new voyage.
+Press T to start a tow at South Bank. Watch for amber marks on the
+sounder and check the net after 30 to 60 seconds. Press T again to haul.
+The boat keeps its throttle after you release the key. Return to the pier
+and brake below 4 knots within 12 metres. Press E, then T to sell the
+catch and repair the hull. Close the market and press E to cast off.
+
+Your first goal is to earn 250 pounds. The browser saves sales locally
+when available. A wreck or a restart loses the unsold catch.
 
 Updates and removal
 

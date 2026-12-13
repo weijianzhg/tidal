@@ -3,11 +3,11 @@ function makeChart(canvas,large=false){
   const side=large?480:208, c=side/2;
   const px=large?2:2.5;
   const edge=c-(large?27:17);
-  const factor=edge/495;
+  const factor=edge/chartSea.radius;
   const gold='#ffcf76',paper='#fbf7e9',aqua='#6de5cd';
   const land= document.createElement('canvas');
   land.width=canvas.width=side*px;land.height=canvas.height=side*px;
-  const xOf=x=>c+x*factor, zOf=z=>c+(z+60)*factor;
+  const xOf=x=>c+x*factor, zOf=z=>c+(z-chartSea.centreZ)*factor;
   const g=land.getContext('2d');
   const rad=Math.PI/180;
   function circle(g,x,y,r,color,width=0){
@@ -33,6 +33,13 @@ function makeChart(canvas,large=false){
   for(let i=1;i<=2;i++){
     g.setLineDash([3,4]);circle(g,c,c,i*edge/3,'#a1ded631',0.65);g.setLineDash([]);
   }
+  for(const bank of grounds){
+    const x=xOf(bank.x),z=zOf(bank.z);
+    g.beginPath();g.ellipse(x,z,bank.rx*factor,bank.rz*factor,0,0,Math.PI*2);
+    g.fillStyle='#62e5cf35';g.fill();
+    g.strokeStyle='#8cedd99a';g.lineWidth=large?1.35:.85;
+    g.setLineDash(large?[4,3]:[2,2]);g.stroke();g.setLineDash([]);
+  }
   for(const isle of islands){
     const x=xOf(isle.x), y=zOf(isle.z);
     for(const [expand,tint,stroke] of [[34,'#26667247','#4e9caa49'],[17,'#36748460','#69b7b677'],[6,'#58a7a398','#7bbab699'],[0,'#99b294','#e1d9aa'],[-11,'#667f72','#aac4a379'],[-21,'#456959','#93b19f60']]){
@@ -49,7 +56,7 @@ function makeChart(canvas,large=false){
   for(const [offset,fill] of [[23,'#276772'],[10,'#58a7a3'],[0,'#99b294'],[-16,'#54766b'],[-47,'#38594f']]){
     g.beginPath();
     g.moveTo(0,side);
-    for(let x=-570;x<=570;x+=3) g.lineTo(xOf(x),zOf(coastZ(x)-offset));
+    for(let x=-630;x<=630;x+=3) g.lineTo(xOf(x),zOf(coastZ(x)-offset));
     g.lineTo(side,side);g.closePath();
     g.fillStyle=fill;g.fill();
     g.strokeStyle=offset===0?'#e1d9aa':'#a2cbba80';g.lineWidth=1;g.stroke();
@@ -84,6 +91,16 @@ function makeChart(canvas,large=false){
     }
     destinations.forEach((isle,i)=>{
       const a=xOf(isle.x),b=zOf(isle.z),selected=i===s.target,visited=s.visited.has(i);
+      if(isle.kind==='ground'){
+        const ink=selected?gold:aqua;
+        circle(ctx,a,b,large?10:3,'#102a32');
+        circle(ctx,a,b,large?10:3,ink,selected?2:1);
+        if(large){
+          ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+          ctx.fillStyle=ink;ctx.fillText(String.fromCharCode(65+i-islands.length-1),a,b);
+        }
+        return;
+      }
       const r=large?11:5;
       if(selected){
         ctx.save();
@@ -112,6 +129,10 @@ function makeChart(canvas,large=false){
         ctx.fillStyle=selected?gold:paper;ctx.fillText(isle.name,a,labelY);
       }
     });
+    if(s.fish?.wire>0){
+      const tow=s.fish.heading,len=factor*(5+22*s.fish.wire);
+      line(ctx,x,y,x-len*Math.sin(tow),y+len*Math.cos(tow),'#ffc587',2);
+    }
     ctx.save();ctx.translate(x,y);ctx.rotate(s.yaw);
     const r=large?14:8;
     ctx.scale(r,r);
@@ -125,7 +146,9 @@ function makeChart(canvas,large=false){
   function pick(event){
     const rect=canvas.getBoundingClientRect();
     const x=(event.clientX-rect.left)*side/rect.width, y=(event.clientY-rect.top)*side/rect.height;
-    return destinations.findIndex(isle=>Math.hypot(xOf(isle.x)-x,zOf(isle.z)-y)<=Math.max(32,(isle.radius||0)*factor+7));
+    return destinations.findIndex(isle=>isle.kind==='ground'?
+      ((xOf(isle.x)-x)/(factor*isle.rx))**2+((zOf(isle.z)-y)/(factor*isle.rz))**2<=1.12:
+      Math.hypot(xOf(isle.x)-x,zOf(isle.z)-y)<=Math.max(22,(isle.radius||0)*factor+5));
   }
   return {draw,pick};
 }
